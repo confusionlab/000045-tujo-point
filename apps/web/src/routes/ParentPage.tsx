@@ -3,7 +3,14 @@ import { useState, type FormEvent, type ReactNode } from "react";
 import { api } from "@convex/_generated/api";
 import type { Id } from "@convex/_generated/dataModel";
 import { Button, Card, EmptyState, FlashBanner, LoadingPanel, SectionTabs, ShellFrame } from "@/components/ui";
-import { formatActiveTime, formatDelta, formatRemainingTime, formatTimestamp, screenTargetLabel } from "@/lib/formatters";
+import {
+  formatActiveTime,
+  formatDelta,
+  formatRemainingTime,
+  formatScreenTimeTicketName,
+  formatTimestamp,
+  screenTargetLabel,
+} from "@/lib/formatters";
 
 type ParentTab =
   | "requests"
@@ -461,7 +468,11 @@ export function ParentPage() {
             {data.tickets.map((ticket) => (
               <AdminFormCard
                 key={ticket._id}
-                title={`${ticket.name}${ticket.ticketKind === "screen_time_extension" && ticket.screenTarget ? ` · ${screenTargetLabel(ticket.screenTarget)}` : ""}`}
+                title={
+                  ticket.ticketKind === "screen_time_extension" && ticket.screenTarget
+                    ? formatScreenTimeTicketName(ticket.grantedMinutes ?? 0, ticket.screenTarget)
+                    : ticket.name
+                }
               >
                 <form
                   className="grid gap-4 md:grid-cols-4"

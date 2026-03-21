@@ -3,7 +3,13 @@ import { useMemo, useState, type ReactNode } from "react";
 import { api } from "@convex/_generated/api";
 import type { Id } from "@convex/_generated/dataModel";
 import { SectionTabs, ShellFrame, Button, Card, FlashBanner, LoadingPanel, EmptyState } from "@/components/ui";
-import { formatDelta, formatTimestamp, screenTargetLabel } from "@/lib/formatters";
+import {
+  formatDelta,
+  formatScreenTimeTicketName,
+  formatTicketCostLabel,
+  formatTimestamp,
+  screenTargetLabel,
+} from "@/lib/formatters";
 
 type ChildSection = "points" | "tickets" | "quests" | "screenTime";
 
@@ -12,7 +18,7 @@ export function ChildPage() {
   const runTicketUse = useMutation(api.tickets.useTicket);
   const runQuestSubmit = useMutation(api.requests.submitQuest);
   const runQuestCancel = useMutation(api.requests.cancel);
-  const [section, setSection] = useState<ChildSection>("points");
+  const [section, setSection] = useState<ChildSection>("quests");
   const [flash, setFlash] = useState<{ tone: "success" | "error"; message: string } | null>(null);
   const [busyKey, setBusyKey] = useState<string | null>(null);
 
@@ -87,9 +93,9 @@ export function ChildPage() {
 
       <SectionTabs
         items={[
+          { value: "quests", label: "Quests" },
           { value: "points", label: "Points" },
           { value: "tickets", label: "Tickets" },
-          { value: "quests", label: "Quests" },
           { value: "screenTime", label: "Screen Time" },
         ]}
         onChange={setSection}
@@ -157,21 +163,22 @@ export function ChildPage() {
                 {group.tickets.length > 0 ? (
                   group.tickets.map((ticket) => {
                     const pointsNeeded = Math.max(ticket.costPoints - group.pointType.balance, 0);
+                    const ticketLabel =
+                      ticket.ticketKind === "screen_time_extension" && ticket.screenTarget
+                        ? formatScreenTimeTicketName(
+                            ticket.grantedMinutes ?? 0,
+                            ticket.screenTarget,
+                          )
+                        : ticket.name;
 
                     return (
                       <Card as="article" key={ticket._id} padding="md" tone="paper">
                         <div className="flex flex-col gap-4">
                           <div>
-                            <p className="font-display text-3xl text-[var(--ink)]">{ticket.name}</p>
+                            <p className="font-display text-3xl text-[var(--ink)]">{ticketLabel}</p>
                             <p className="text-sm font-semibold text-[var(--muted)]">
-                              Costs {ticket.costPoints} {group.pointType.name} points
+                              {formatTicketCostLabel(ticket.costPoints, group.pointType.name)}
                             </p>
-                            {ticket.ticketKind === "screen_time_extension" && ticket.screenTarget ? (
-                              <p className="mt-2 text-sm text-[var(--muted)]">
-                                Adds {ticket.grantedMinutes ?? 0} minutes to{" "}
-                                {screenTargetLabel(ticket.screenTarget)} today.
-                              </p>
-                            ) : null}
                           </div>
                           <div className="flex justify-end">
                             {pointsNeeded > 0 ? (
@@ -181,7 +188,7 @@ export function ChildPage() {
                             ) : (
                               <Button
                                 loading={busyKey === ticket._id}
-                                onClick={() => handleTicketUse(ticket._id, ticket.name)}
+                                onClick={() => handleTicketUse(ticket._id, ticketLabel)}
                                 size="sm"
                               >
                                 Use

@@ -9,6 +9,7 @@
 :root {
   --paper: #fffaf0;
   --cream: #f8efe0;
+  --sand-white: #f5ecdf;
   --sand-light: #eadbc4;
   --sand-dark: #d6bea0;
   --line: rgba(79, 58, 42, 0.12);
@@ -76,9 +77,13 @@ textarea {
 }
 
 .ui-button__base {
-  background:
+  background-color: var(--button-base);
+  background-image:
     linear-gradient(180deg, rgba(255, 255, 255, 0.16), transparent 40%),
-    var(--button-base);
+    var(--paper-texture);
+  background-repeat: repeat;
+  background-size: auto, 220px 220px;
+  background-blend-mode: soft-light, multiply;
   transform: translateY(var(--button-lift));
 }
 
@@ -91,9 +96,13 @@ textarea {
   gap: 0.5rem;
   padding: 0.9rem 1.3rem;
   border: 1px solid var(--button-border);
-  background:
+  background-color: var(--button-face);
+  background-image:
     linear-gradient(180deg, var(--button-highlight), transparent 52%),
-    var(--button-face);
+    var(--paper-texture);
+  background-repeat: repeat;
+  background-size: auto, 220px 220px;
+  background-blend-mode: soft-light, multiply;
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.42);
   color: var(--button-text);
   font-weight: 800;
@@ -188,7 +197,7 @@ textarea {
 .ui-button[data-color="paper"] {
   --button-base: #d9cfc1;
   --button-border: rgba(79, 58, 42, 0.14);
-  --button-face: #fffdf7;
+  --button-face: var(--sand-white);
   --button-highlight: rgba(255, 255, 255, 0.82);
   --button-shadow-ambient: rgba(79, 58, 42, 0.08);
   --button-spinner-track: rgba(75, 61, 52, 0.16);

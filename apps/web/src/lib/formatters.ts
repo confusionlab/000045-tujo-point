@@ -42,6 +42,17 @@ export function screenTargetLabel(target: "youtube" | "geometry_dash") {
   return target === "youtube" ? "YouTube" : "Geometry Dash";
 }
 
+export function formatTicketCostLabel(costPoints: number, pointTypeName: string) {
+  return `${costPoints} ${pointTypeName.toLowerCase()} points`;
+}
+
+export function formatScreenTimeTicketName(
+  grantedMinutes: number,
+  target: "youtube" | "geometry_dash",
+) {
+  return `+${grantedMinutes} ${screenTargetLabel(target)} min`;
+}
+
 export function themeClasses(themeKey: ThemeKey) {
   switch (themeKey) {
     case "amber":
