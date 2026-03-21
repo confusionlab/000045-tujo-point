@@ -54,12 +54,12 @@ export function TicketCard({
       <div className="absolute inset-x-[12%] bottom-[10.5%] top-[11.5%] z-10 flex flex-col items-center text-center">
         <div className="flex min-h-0 w-full flex-1 flex-col items-center justify-center px-[2%]">
           <h3
-            className="w-full max-w-[15rem] break-words font-display text-[clamp(1.62rem,3.48vw,2.7rem)] leading-[0.92] text-[var(--ink)]"
+            className="w-full break-words font-display text-[clamp(1.62rem,3.48vw,2.7rem)] leading-[0.92] text-[var(--ink)]"
           >
             {title}
           </h3>
           <p
-            className="mt-3 max-w-[13rem] text-base font-extrabold tracking-[-0.02em] [text-wrap:balance] sm:text-lg"
+            className="mt-3 w-full text-base font-extrabold tracking-[-0.02em] [text-wrap:balance] sm:text-lg"
             style={{ color: theme.accent }}
           >
             {subtitle}
