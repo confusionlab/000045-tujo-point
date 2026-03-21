@@ -8,7 +8,7 @@ import "./index.css";
 
 registerSW({ immediate: true });
 
-const convexUrl = import.meta.env.VITE_CONVEX_URL;
+const convexUrl = import.meta.env.VITE_CONVEX_URL || import.meta.env.CONVEX_URL;
 const rootNode = document.getElementById("root");
 
 if (!rootNode) {

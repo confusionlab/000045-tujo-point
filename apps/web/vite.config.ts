@@ -5,8 +5,11 @@ import { defineConfig } from 'vite'
 import { VitePWA } from 'vite-plugin-pwa'
 
 declare const self: { location: { origin: string } }
+const workspaceRoot = fileURLToPath(new URL('../..', import.meta.url))
 
 export default defineConfig({
+  envDir: workspaceRoot,
+  envPrefix: ['VITE_', 'CONVEX_URL'],
   plugins: [
     react(),
     tailwindcss(),
@@ -112,7 +115,7 @@ export default defineConfig({
   },
   server: {
     fs: {
-      allow: [fileURLToPath(new URL('../..', import.meta.url))],
+      allow: [workspaceRoot],
     },
   },
 })

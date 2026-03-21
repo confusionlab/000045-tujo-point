@@ -63,13 +63,13 @@ function SetupScreen() {
 
         <p className="text-base text-[var(--muted)]">
           The PWA shell is in place, but the live board needs a Convex deployment URL.
-          Add <code className="code-chip">VITE_CONVEX_URL</code> to{" "}
-          <code className="code-chip">apps/web/.env.local</code>, then restart the dev
-          server.
+          Add <code className="code-chip">CONVEX_URL</code> to the root{" "}
+          <code className="code-chip">.env.local</code> or your production environment,
+          then restart or redeploy.
         </p>
 
         <pre className="mt-6 rounded-[2rem] bg-[var(--ink)]/95 p-5 text-sm text-white">
-          <code>VITE_CONVEX_URL=https://your-project.convex.cloud</code>
+          <code>CONVEX_URL=https://your-project.convex.cloud</code>
         </pre>
       </Card>
     </main>
