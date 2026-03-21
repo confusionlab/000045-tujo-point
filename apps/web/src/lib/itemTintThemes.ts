@@ -45,6 +45,11 @@ export type ItemTintTheme = {
   tintColor: ItemTintColor;
 };
 
+export type HistoryEventTheme = {
+  accent: string;
+  cardStyle: ItemCardStyle;
+};
+
 const ITEM_TINT_THEME_CONFIG: Record<ItemTintColor, ItemTintThemeConfig> = {
   "#e07a5f": {
     accent: "#c96448",
@@ -96,6 +101,21 @@ const ITEM_TINT_THEME_CONFIG: Record<ItemTintColor, ItemTintThemeConfig> = {
   },
 };
 
+const HISTORY_EVENT_THEME_CONFIG = {
+  earn: {
+    accent: "#5f8d76",
+    border: "rgba(129, 178, 154, 0.3)",
+    face: "#dbe9e1",
+    wash: "rgba(255, 255, 255, 0.18)",
+  },
+  use: {
+    accent: "#c96448",
+    border: "rgba(224, 122, 95, 0.3)",
+    face: "#f4ddd6",
+    wash: "rgba(255, 255, 255, 0.18)",
+  },
+} as const;
+
 export function getItemTintTheme(
   tintColor: string | null | undefined,
   fallbackSeed: string,
@@ -122,6 +142,21 @@ export function getItemTintTheme(
       "--item-card-wash": config.wash,
     },
     tintColor: resolvedTintColor,
+  };
+}
+
+export function getHistoryEventTheme(deltaPoints: number): HistoryEventTheme {
+  const config = deltaPoints >= 0
+    ? HISTORY_EVENT_THEME_CONFIG.earn
+    : HISTORY_EVENT_THEME_CONFIG.use;
+
+  return {
+    accent: config.accent,
+    cardStyle: {
+      "--item-card-border": config.border,
+      "--item-card-face": config.face,
+      "--item-card-wash": config.wash,
+    },
   };
 }
 

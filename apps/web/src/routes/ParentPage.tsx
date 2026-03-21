@@ -13,7 +13,7 @@ import {
   formatTimestamp,
   screenTargetLabel,
 } from "@/lib/formatters";
-import { getItemTintTheme } from "@/lib/itemTintThemes";
+import { getHistoryEventTheme } from "@/lib/itemTintThemes";
 
 type ParentTab =
   | "requests"
@@ -642,10 +642,7 @@ export function ParentPage() {
                   <h3 className="font-display text-2xl text-[var(--ink)]">{group.heading}</h3>
                   <div className="space-y-3">
                     {group.items.map((entry) => {
-                      const historyTintTheme = getItemTintTheme(
-                        entry.tintColor,
-                        `${entry.sourceType}:${entry.sourceId}`,
-                      );
+                      const historyTintTheme = getHistoryEventTheme(entry.deltaPoints);
 
                       return (
                         <Card
@@ -666,7 +663,10 @@ export function ParentPage() {
                               {formatTitleCase(entry.pointTypeNameSnapshot)}
                             </p>
                           </div>
-                          <p className="font-display text-3xl text-[var(--ink)]">
+                          <p
+                            className="font-display text-3xl"
+                            style={{ color: historyTintTheme.accent }}
+                          >
                             {formatDelta(entry.deltaPoints)}
                           </p>
                         </Card>

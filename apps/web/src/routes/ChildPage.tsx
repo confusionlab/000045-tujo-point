@@ -12,7 +12,7 @@ import {
   formatTicketCostLabel,
   screenTargetLabel,
 } from "@/lib/formatters";
-import { getItemTintTheme } from "@/lib/itemTintThemes";
+import { getHistoryEventTheme, getItemTintTheme } from "@/lib/itemTintThemes";
 
 type ChildSection = "points" | "tickets" | "quests" | "screenTime";
 
@@ -120,10 +120,7 @@ export function ChildPage() {
                     <h4 className="font-display text-2xl text-[var(--ink)]">{group.heading}</h4>
                     <div className="space-y-3">
                       {group.items.map((entry) => {
-                        const historyTintTheme = getItemTintTheme(
-                          entry.tintColor,
-                          `${entry.sourceType}:${entry.sourceId}`,
-                        );
+                        const historyTintTheme = getHistoryEventTheme(entry.deltaPoints);
 
                         return (
                           <Card
@@ -142,7 +139,10 @@ export function ChildPage() {
                                 {formatTitleCase(entry.pointTypeNameSnapshot)}
                               </p>
                             </div>
-                            <p className="font-display text-3xl text-[var(--ink)]">
+                            <p
+                              className="font-display text-3xl"
+                              style={{ color: historyTintTheme.accent }}
+                            >
                               {formatDelta(entry.deltaPoints)}
                             </p>
                           </Card>
@@ -348,7 +348,7 @@ function CategoryColumn({
   return (
     <Card
       as="section"
-      className="flex h-full w-[22rem] max-w-[calc(100vw-2rem)] shrink-0 flex-col"
+      className="flex h-full w-[33rem] max-w-[calc(100vw-2rem)] shrink-0 flex-col"
       padding="sm"
       tone="paper"
     >
