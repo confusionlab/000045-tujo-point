@@ -1,6 +1,6 @@
 import { v } from "convex/values";
 import { mutation } from "./_generated/server";
-import { themeKeyValidator } from "./constants";
+import { themeKeys, themeKeyValidator, type ThemeKey } from "./constants";
 import { slugify } from "./lib/format";
 
 const SORT_ORDER_STEP = 10;
@@ -9,7 +9,7 @@ export const upsert = mutation({
   args: {
     id: v.optional(v.id("pointTypes")),
     name: v.string(),
-    themeKey: themeKeyValidator,
+    themeKey: v.optional(themeKeyValidator),
     sortOrder: v.optional(v.number()),
     isActive: v.boolean(),
   },
@@ -30,7 +30,7 @@ export const upsert = mutation({
       await ctx.db.patch(args.id, {
         name: args.name,
         slug,
-        themeKey: args.themeKey,
+        themeKey: args.themeKey ?? currentItem.themeKey,
         sortOrder: args.sortOrder ?? currentItem.sortOrder,
         isActive: args.isActive,
       });
@@ -40,7 +40,7 @@ export const upsert = mutation({
     return await ctx.db.insert("pointTypes", {
       name: args.name,
       slug,
-      themeKey: args.themeKey,
+      themeKey: args.themeKey ?? getNextThemeKey(existingItems.length),
       sortOrder: args.sortOrder ?? getNextSortOrder(existingItems),
       isActive: args.isActive,
     });
@@ -96,4 +96,8 @@ function getNextSortOrder(items: Array<{ sortOrder: number }>) {
   );
 
   return maxSortOrder + SORT_ORDER_STEP;
+}
+
+function getNextThemeKey(itemCount: number): ThemeKey {
+  return themeKeys[itemCount % themeKeys.length];
 }

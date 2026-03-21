@@ -3,7 +3,7 @@ import { mutation } from "./_generated/server";
 import { screenTargetValidator, ticketKindValidator } from "./constants";
 import { pickRandomTintColor } from "./lib/tintColors";
 import { purchaseExtension } from "./lib/screenTimeServer";
-import { buildBalanceMap } from "./lib/state";
+import { buildBalanceMap, sortByOrder } from "./lib/state";
 
 const SORT_ORDER_STEP = 10;
 const EXTENSION_SORT_BASE = 1_000;
@@ -63,9 +63,32 @@ export const reorder = mutation({
   },
   handler: async (ctx, args) => {
     const existingItems = await ctx.db.query("tickets").collect();
-    const genericItems = existingItems.filter(
-      (item) => item.isActive && item.ticketKind === "generic",
+    const genericItems = sortByOrder(
+      existingItems.filter(
+        (item) => item.isActive && item.ticketKind === "generic",
+      ),
     );
+    const genericItemsById = new Map(
+      genericItems.map((item) => [String(item._id), item] as const),
+    );
+    const submittedIds = new Set<string>();
+
+    for (const id of args.ids) {
+      const normalizedId = String(id);
+      if (
+        submittedIds.has(normalizedId) ||
+        !genericItemsById.has(normalizedId)
+      ) {
+        throw new Error("Ticket order is invalid.");
+      }
+
+      submittedIds.add(normalizedId);
+    }
+
+    const orderedGenericItems = [
+      ...args.ids.map((id) => genericItemsById.get(String(id))!),
+      ...genericItems.filter((item) => !submittedIds.has(String(item._id))),
+    ];
     const extensionItems = existingItems
       .filter(
         (item) =>
@@ -77,22 +100,8 @@ export const reorder = mutation({
         ),
       );
 
-    if (genericItems.length !== args.ids.length) {
-      throw new Error("Ticket list is out of date. Refresh and try again.");
-    }
-
-    const existingIds = new Set(genericItems.map((item) => String(item._id)));
-    const proposedIds = new Set(args.ids.map((id) => String(id)));
-
-    if (
-      proposedIds.size !== args.ids.length ||
-      args.ids.some((id) => !existingIds.has(String(id)))
-    ) {
-      throw new Error("Ticket order is invalid.");
-    }
-
-    for (const [index, id] of args.ids.entries()) {
-      await ctx.db.patch(id, {
+    for (const [index, ticket] of orderedGenericItems.entries()) {
+      await ctx.db.patch(ticket._id, {
         sortOrder: (index + 1) * SORT_ORDER_STEP,
       });
     }

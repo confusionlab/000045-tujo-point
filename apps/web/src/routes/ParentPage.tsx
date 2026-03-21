@@ -1,11 +1,31 @@
+import {
+  closestCenter,
+  DndContext,
+  KeyboardSensor,
+  MouseSensor,
+  TouchSensor,
+  useSensor,
+  useSensors,
+  type DragEndEvent,
+  type DragStartEvent,
+} from "@dnd-kit/core";
+import {
+  SortableContext,
+  arrayMove,
+  sortableKeyboardCoordinates,
+  useSortable,
+  verticalListSortingStrategy,
+} from "@dnd-kit/sortable";
+import { CSS } from "@dnd-kit/utilities";
 import { useMutation, useQuery } from "convex/react";
+import { GripVertical } from "lucide-react";
+import { createPortal } from "react-dom";
 import {
   useId,
   useEffect,
   useMemo,
   useRef,
   useState,
-  type DragEvent as ReactDragEvent,
   type ComponentPropsWithoutRef,
   type FormEvent,
   type ReactNode,
@@ -47,13 +67,6 @@ type CreateModalTab = "pointTypes" | "quests" | "tickets";
 
 const ACTIVE_NOW_THRESHOLD_MS = 20_000;
 const ACTIVE_STATUS_REFRESH_MS = 1_000;
-const THEME_OPTIONS = [
-  { label: "Amber", value: "amber" },
-  { label: "Olive", value: "olive" },
-  { label: "Periwinkle", value: "periwinkle" },
-  { label: "Rose", value: "rose" },
-  { label: "Mocha", value: "mocha" },
-] as const;
 
 export function ParentPage() {
   const data = useQuery(api.dashboard.parent, {});
@@ -102,6 +115,17 @@ export function ParentPage() {
   const pointTypeSort = useSortableAdminOrder(pointTypeIds);
   const questSort = useSortableAdminOrder(questIds);
   const ticketSort = useSortableAdminOrder(ticketIds);
+  const sortSensors = useSensors(
+    useSensor(MouseSensor, {
+      activationConstraint: { distance: 6 },
+    }),
+    useSensor(TouchSensor, {
+      activationConstraint: { delay: 120, tolerance: 10 },
+    }),
+    useSensor(KeyboardSensor, {
+      coordinateGetter: sortableKeyboardCoordinates,
+    }),
+  );
 
   const orderedPointTypes = useMemo(
     () => orderItemsByIds(pointTypes ?? [], pointTypeSort.orderedIds),
@@ -163,7 +187,6 @@ export function ParentPage() {
       () =>
         savePointType({
           name: readString(formData, "name"),
-          themeKey: readTheme(formData),
           isActive: true,
         }),
       "Point type created.",
@@ -226,8 +249,8 @@ export function ParentPage() {
     setIsCreateModalOpen(false);
   }
 
-  function handlePointTypeDrop(event: ReactDragEvent<HTMLDivElement>) {
-    const nextOrder = pointTypeSort.handleDrop(event);
+  function handlePointTypeDragEnd(event: DragEndEvent) {
+    const nextOrder = pointTypeSort.handleDragEnd(event);
     if (!nextOrder) {
       return;
     }
@@ -239,8 +262,8 @@ export function ParentPage() {
     );
   }
 
-  function handleQuestDrop(event: ReactDragEvent<HTMLDivElement>) {
-    const nextOrder = questSort.handleDrop(event);
+  function handleQuestDragEnd(event: DragEndEvent) {
+    const nextOrder = questSort.handleDragEnd(event);
     if (!nextOrder) {
       return;
     }
@@ -252,8 +275,8 @@ export function ParentPage() {
     );
   }
 
-  function handleTicketDrop(event: ReactDragEvent<HTMLDivElement>) {
-    const nextOrder = ticketSort.handleDrop(event);
+  function handleTicketDragEnd(event: DragEndEvent) {
+    const nextOrder = ticketSort.handleDragEnd(event);
     if (!nextOrder) {
       return;
     }
@@ -343,298 +366,214 @@ export function ParentPage() {
 
       {tab === "pointTypes" ? (
         <div className="space-y-5">
-          <div
-            className="space-y-5"
-            onDragOver={(event) => {
-              if (pointTypeSort.draggingId) {
-                event.preventDefault();
-              }
-            }}
-            onDrop={handlePointTypeDrop}
+          <DndContext
+            collisionDetection={closestCenter}
+            onDragCancel={pointTypeSort.handleDragCancel}
+            onDragEnd={handlePointTypeDragEnd}
+            onDragStart={pointTypeSort.handleDragStart}
+            sensors={sortSensors}
           >
-            {orderedPointTypes.map((pointType) => (
-              <Card
-                as="section"
-                className={`p-5 transition duration-150 ${
-                  pointTypeSort.draggingId === pointType._id
-                    ? "scale-[0.985] opacity-60"
-                    : "opacity-100"
-                }`}
-                key={pointType._id}
-                onDragOver={(event) => pointTypeSort.handleDragOver(event, pointType._id)}
-                tone="paper"
-              >
-                <div className="flex flex-wrap items-start justify-between gap-3">
-                  <h3 className="font-display text-3xl text-[var(--ink)]">
-                    {pointType.name} · balance {pointType.balance}
-                  </h3>
-                  <div
-                    className="inline-flex cursor-grab select-none items-center gap-2 rounded-full border border-[var(--line)] bg-white/80 px-3 py-1 text-[11px] font-black uppercase tracking-[0.24em] text-[var(--muted)] shadow-sm active:cursor-grabbing"
-                    draggable
-                    onDragEnd={pointTypeSort.handleDragEnd}
-                    onDragStart={(event) => pointTypeSort.handleDragStart(event, pointType._id)}
+            <SortableContext items={pointTypeSort.orderedIds} strategy={verticalListSortingStrategy}>
+              <div className="space-y-5">
+                {orderedPointTypes.map((pointType) => (
+                  <SortableAdminCard
+                    headerContent={(
+                      <p className="text-sm font-semibold text-[var(--muted)]">
+                        Balance {pointType.balance}
+                      </p>
+                    )}
+                    id={pointType._id}
+                    key={pointType._id}
                     title={`Drag to reorder ${pointType.name}`}
                   >
-                    <span aria-hidden="true" className="font-mono text-sm tracking-normal">
-                      ::
-                    </span>
-                    Drag
-                  </div>
-                </div>
-
-                <div className="mt-4">
-                  <form
-                    className="grid grid-cols-2 gap-4 md:grid-cols-3"
-                    onSubmit={(event) => {
-                      event.preventDefault();
-                      const formData = new FormData(event.currentTarget);
-                      void wrapAction(
-                        () =>
-                          savePointType({
-                            id: pointType._id,
-                            name: readString(formData, "name"),
-                            themeKey: readTheme(formData),
-                            isActive: true,
-                          }),
-                        "Point type updated.",
-                      );
-                    }}
-                  >
-                    <AdminInputField
-                      className="md:col-span-2"
-                      defaultValue={pointType.name}
-                      label="Name"
-                      name="name"
-                      required
-                    />
-                    <AdminSelectField
-                      defaultValue={pointType.themeKey}
-                      label="Theme"
-                      name="themeKey"
-                      options={THEME_OPTIONS}
-                    />
-                    <div className="col-span-2 flex gap-3 md:col-span-3 md:justify-end">
-                      <Button type="submit">Save</Button>
-                      <Button
-                        color="paper"
-                        type="button"
-                        onClick={() =>
-                          wrapAction(
-                            () => archivePointType({ id: pointType._id }),
-                            "Point type archived.",
-                          )
-                        }
-                      >
-                        Archive
-                      </Button>
-                    </div>
-                  </form>
-                </div>
-              </Card>
-            ))}
-          </div>
+                    <form
+                      className="grid gap-4"
+                      onSubmit={(event) => {
+                        event.preventDefault();
+                        const formData = new FormData(event.currentTarget);
+                        void wrapAction(
+                          () =>
+                            savePointType({
+                              id: pointType._id,
+                              name: readString(formData, "name"),
+                              isActive: true,
+                            }),
+                          "Point type updated.",
+                        );
+                      }}
+                    >
+                      <AdminInputField defaultValue={pointType.name} label="Name" name="name" required />
+                      <div className="flex gap-3 md:justify-end">
+                        <Button type="submit">Save</Button>
+                        <Button
+                          color="paper"
+                          type="button"
+                          onClick={() =>
+                            wrapAction(
+                              () => archivePointType({ id: pointType._id }),
+                              "Point type archived.",
+                            )
+                          }
+                        >
+                          Archive
+                        </Button>
+                      </div>
+                    </form>
+                  </SortableAdminCard>
+                ))}
+              </div>
+            </SortableContext>
+          </DndContext>
         </div>
       ) : null}
 
       {tab === "quests" ? (
         <div className="space-y-5">
-          <div
-            className="space-y-5"
-            onDragOver={(event) => {
-              if (questSort.draggingId) {
-                event.preventDefault();
-              }
-            }}
-            onDrop={handleQuestDrop}
+          <DndContext
+            collisionDetection={closestCenter}
+            onDragCancel={questSort.handleDragCancel}
+            onDragEnd={handleQuestDragEnd}
+            onDragStart={questSort.handleDragStart}
+            sensors={sortSensors}
           >
-            {orderedQuests.map((quest) => (
-              <Card
-                as="section"
-                className={`p-5 transition duration-150 ${
-                  questSort.draggingId === quest._id
-                    ? "scale-[0.985] opacity-60"
-                    : "opacity-100"
-                }`}
-                key={quest._id}
-                onDragOver={(event) => questSort.handleDragOver(event, quest._id)}
-                tone="paper"
-              >
-                <div className="flex flex-wrap items-start justify-between gap-3">
-                  <h3 className="font-display text-3xl text-[var(--ink)]">{quest.name}</h3>
-                  <div
-                    className="inline-flex cursor-grab select-none items-center gap-2 rounded-full border border-[var(--line)] bg-white/80 px-3 py-1 text-[11px] font-black uppercase tracking-[0.24em] text-[var(--muted)] shadow-sm active:cursor-grabbing"
-                    draggable
-                    onDragEnd={questSort.handleDragEnd}
-                    onDragStart={(event) => questSort.handleDragStart(event, quest._id)}
-                    title={`Drag to reorder ${quest.name}`}
-                  >
-                    <span aria-hidden="true" className="font-mono text-sm tracking-normal">
-                      ::
-                    </span>
-                    Drag
-                  </div>
-                </div>
-
-                <div className="mt-4">
-                  <form
-                    className="grid grid-cols-2 gap-4 md:grid-cols-4"
-                    onSubmit={(event) => {
-                      event.preventDefault();
-                      const formData = new FormData(event.currentTarget);
-                      void wrapAction(
-                        () =>
-                          saveQuest({
-                            id: quest._id,
-                            name: readString(formData, "name"),
-                            pointTypeId: readString(formData, "pointTypeId") as Id<"pointTypes">,
-                            rewardPoints: readNumber(formData, "rewardPoints"),
-                            isActive: true,
-                          }),
-                        "Quest updated.",
-                      );
-                    }}
-                  >
-                    <AdminInputField
-                      className="md:col-span-2"
-                      defaultValue={quest.name}
-                      label="Name"
-                      name="name"
-                      required
-                    />
-                    <AdminSelectField
-                      defaultValue={quest.pointTypeId}
-                      label="Point Type"
-                      name="pointTypeId"
-                      options={pointTypeOptions}
-                    />
-                    <AdminInputField
-                      defaultValue={quest.rewardPoints}
-                      label="Reward"
-                      min="1"
-                      name="rewardPoints"
-                      required
-                      type="number"
-                    />
-                    <div className="col-span-2 flex gap-3 md:col-span-4 md:justify-end">
-                      <Button type="submit">Save</Button>
-                      <Button
-                        color="paper"
-                        type="button"
-                        onClick={() =>
-                          wrapAction(() => archiveQuest({ id: quest._id }), "Quest archived.")
-                        }
-                      >
-                        Archive
-                      </Button>
-                    </div>
-                  </form>
-                </div>
-              </Card>
-            ))}
-          </div>
+            <SortableContext items={questSort.orderedIds} strategy={verticalListSortingStrategy}>
+              <div className="space-y-5">
+                {orderedQuests.map((quest) => (
+                  <SortableAdminCard id={quest._id} key={quest._id} title={`Drag to reorder ${quest.name}`}>
+                    <form
+                      className="grid grid-cols-2 gap-4 md:grid-cols-4"
+                      onSubmit={(event) => {
+                        event.preventDefault();
+                        const formData = new FormData(event.currentTarget);
+                        void wrapAction(
+                          () =>
+                            saveQuest({
+                              id: quest._id,
+                              name: readString(formData, "name"),
+                              pointTypeId: readString(formData, "pointTypeId") as Id<"pointTypes">,
+                              rewardPoints: readNumber(formData, "rewardPoints"),
+                              isActive: true,
+                            }),
+                          "Quest updated.",
+                        );
+                      }}
+                    >
+                      <AdminInputField
+                        className="col-span-2 md:col-span-2"
+                        defaultValue={quest.name}
+                        label="Name"
+                        name="name"
+                        required
+                      />
+                      <AdminSelectField
+                        defaultValue={quest.pointTypeId}
+                        label="Point Type"
+                        name="pointTypeId"
+                        options={pointTypeOptions}
+                      />
+                      <AdminInputField
+                        defaultValue={quest.rewardPoints}
+                        label="Reward"
+                        min="1"
+                        name="rewardPoints"
+                        required
+                        type="number"
+                      />
+                      <div className="col-span-2 flex gap-3 md:col-span-4 md:justify-end">
+                        <Button type="submit">Save</Button>
+                        <Button
+                          color="paper"
+                          type="button"
+                          onClick={() =>
+                            wrapAction(() => archiveQuest({ id: quest._id }), "Quest archived.")
+                          }
+                        >
+                          Archive
+                        </Button>
+                      </div>
+                    </form>
+                  </SortableAdminCard>
+                ))}
+              </div>
+            </SortableContext>
+          </DndContext>
         </div>
       ) : null}
 
       {tab === "tickets" ? (
         <div className="space-y-5">
-          <div
-            className="space-y-5"
-            onDragOver={(event) => {
-              if (ticketSort.draggingId) {
-                event.preventDefault();
-              }
-            }}
-            onDrop={handleTicketDrop}
+          <DndContext
+            collisionDetection={closestCenter}
+            onDragCancel={ticketSort.handleDragCancel}
+            onDragEnd={handleTicketDragEnd}
+            onDragStart={ticketSort.handleDragStart}
+            sensors={sortSensors}
           >
-            {orderedTickets.map((ticket) => (
-              <Card
-                as="section"
-                className={`p-5 transition duration-150 ${
-                  ticketSort.draggingId === ticket._id
-                    ? "scale-[0.985] opacity-60"
-                    : "opacity-100"
-                }`}
-                key={ticket._id}
-                onDragOver={(event) => ticketSort.handleDragOver(event, ticket._id)}
-                tone="paper"
-              >
-                <div className="flex flex-wrap items-start justify-between gap-3">
-                  <h3 className="font-display text-3xl text-[var(--ink)]">{ticket.name}</h3>
-                  <div
-                    className="inline-flex cursor-grab select-none items-center gap-2 rounded-full border border-[var(--line)] bg-white/80 px-3 py-1 text-[11px] font-black uppercase tracking-[0.24em] text-[var(--muted)] shadow-sm active:cursor-grabbing"
-                    draggable
-                    onDragEnd={ticketSort.handleDragEnd}
-                    onDragStart={(event) => ticketSort.handleDragStart(event, ticket._id)}
-                    title={`Drag to reorder ${ticket.name}`}
-                  >
-                    <span aria-hidden="true" className="font-mono text-sm tracking-normal">
-                      ::
-                    </span>
-                    Drag
-                  </div>
-                </div>
-
-                <div className="mt-4">
-                  <form
-                    className="grid grid-cols-2 gap-4 md:grid-cols-4"
-                    onSubmit={(event) => {
-                      event.preventDefault();
-                      const formData = new FormData(event.currentTarget);
-                      void wrapAction(
-                        () =>
-                          saveTicket({
-                            id: ticket._id,
-                            name: readString(formData, "name"),
-                            pointTypeId: readString(formData, "pointTypeId") as Id<"pointTypes">,
-                            costPoints: readNumber(formData, "costPoints"),
-                            ticketKind: "generic",
-                            isActive: true,
-                          }),
-                        "Ticket updated.",
-                      );
-                    }}
-                  >
-                    <AdminInputField
-                      className="md:col-span-2"
-                      defaultValue={ticket.name}
-                      label="Name"
-                      name="name"
-                      required
-                    />
-                    <AdminSelectField
-                      defaultValue={ticket.pointTypeId}
-                      label="Point Type"
-                      name="pointTypeId"
-                      options={pointTypeOptions}
-                    />
-                    <AdminInputField
-                      defaultValue={ticket.costPoints}
-                      label="Cost"
-                      min="1"
-                      name="costPoints"
-                      required
-                      type="number"
-                    />
-                    <div className="col-span-2 flex gap-3 md:col-span-4 md:justify-end">
-                      <Button type="submit">Save</Button>
-                      <Button
-                        color="paper"
-                        type="button"
-                        onClick={() =>
-                          wrapAction(
-                            () => archiveTicket({ id: ticket._id }),
-                            "Ticket archived.",
-                          )
-                        }
-                      >
-                        Archive
-                      </Button>
-                    </div>
-                  </form>
-                </div>
-              </Card>
-            ))}
-          </div>
+            <SortableContext items={ticketSort.orderedIds} strategy={verticalListSortingStrategy}>
+              <div className="space-y-5">
+                {orderedTickets.map((ticket) => (
+                  <SortableAdminCard id={ticket._id} key={ticket._id} title={`Drag to reorder ${ticket.name}`}>
+                    <form
+                      className="grid grid-cols-2 gap-4 md:grid-cols-4"
+                      onSubmit={(event) => {
+                        event.preventDefault();
+                        const formData = new FormData(event.currentTarget);
+                        void wrapAction(
+                          () =>
+                            saveTicket({
+                              id: ticket._id,
+                              name: readString(formData, "name"),
+                              pointTypeId: readString(formData, "pointTypeId") as Id<"pointTypes">,
+                              costPoints: readNumber(formData, "costPoints"),
+                              ticketKind: "generic",
+                              isActive: true,
+                            }),
+                          "Ticket updated.",
+                        );
+                      }}
+                    >
+                      <AdminInputField
+                        className="col-span-2 md:col-span-2"
+                        defaultValue={ticket.name}
+                        label="Name"
+                        name="name"
+                        required
+                      />
+                      <AdminSelectField
+                        defaultValue={ticket.pointTypeId}
+                        label="Point Type"
+                        name="pointTypeId"
+                        options={pointTypeOptions}
+                      />
+                      <AdminInputField
+                        defaultValue={ticket.costPoints}
+                        label="Cost"
+                        min="1"
+                        name="costPoints"
+                        required
+                        type="number"
+                      />
+                      <div className="col-span-2 flex gap-3 md:col-span-4 md:justify-end">
+                        <Button type="submit">Save</Button>
+                        <Button
+                          color="paper"
+                          type="button"
+                          onClick={() =>
+                            wrapAction(
+                              () => archiveTicket({ id: ticket._id }),
+                              "Ticket archived.",
+                            )
+                          }
+                        >
+                          Archive
+                        </Button>
+                      </div>
+                    </form>
+                  </SortableAdminCard>
+                ))}
+              </div>
+            </SortableContext>
+          </DndContext>
         </div>
       ) : null}
 
@@ -819,14 +758,10 @@ export function ParentPage() {
         ) : null}
 
       {createModalTab ? (
-        <Button
-          aria-label={getCreateModalLabel(createModalTab)}
-          className="fixed bottom-5 left-4 z-40 min-w-0 px-0"
+        <FloatingCreateButton
+          label={getCreateModalLabel(createModalTab)}
           onClick={() => setIsCreateModalOpen(true)}
-          type="button"
-        >
-          +
-        </Button>
+        />
       ) : null}
 
       {createModalTab && isCreateModalOpen ? (
@@ -856,6 +791,108 @@ function AdminFormCard({
       <h3 className="font-display text-3xl text-[var(--ink)]">{title}</h3>
       <div className="mt-4">{children}</div>
     </Card>
+  );
+}
+
+function SortableAdminCard({
+  children,
+  headerContent,
+  id,
+  title,
+}: {
+  children: ReactNode;
+  headerContent?: ReactNode;
+  id: string;
+  title: string;
+}) {
+  const {
+    attributes,
+    isDragging,
+    listeners,
+    setActivatorNodeRef,
+    setNodeRef,
+    transform,
+    transition,
+  } = useSortable({ id });
+  const style = {
+    transform: CSS.Transform.toString(transform),
+    transition,
+  };
+
+  return (
+    <div ref={setNodeRef} style={style}>
+      <Card
+        as="section"
+        className={`p-5 transition duration-150 ${
+          isDragging ? "scale-[0.985] opacity-60" : "opacity-100"
+        }`}
+        tone="paper"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>{headerContent}</div>
+          <SortDragHandle
+            attributes={attributes}
+            listeners={listeners}
+            setHandleRef={setActivatorNodeRef}
+            title={title}
+          />
+        </div>
+
+        <div className="mt-4">{children}</div>
+      </Card>
+    </div>
+  );
+}
+
+function SortDragHandle({
+  attributes,
+  listeners,
+  setHandleRef,
+  title,
+}: {
+  attributes: ReturnType<typeof useSortable>["attributes"];
+  listeners: ReturnType<typeof useSortable>["listeners"];
+  setHandleRef: (element: HTMLButtonElement | null) => void;
+  title: string;
+}) {
+  return (
+    <button
+      className="inline-flex size-10 touch-none cursor-grab select-none items-center justify-center rounded-full border border-[var(--line)] bg-white/80 text-[var(--muted)] shadow-sm transition hover:bg-white active:cursor-grabbing"
+      ref={setHandleRef}
+      title={title}
+      type="button"
+      {...attributes}
+      {...listeners}
+    >
+      <span className="sr-only">{title}</span>
+      <GripVertical aria-hidden="true" className="size-[18px]" strokeWidth={2.25} />
+    </button>
+  );
+}
+
+function FloatingCreateButton({
+  label,
+  onClick,
+}: {
+  label: string;
+  onClick: () => void;
+}) {
+  if (typeof document === "undefined") {
+    return null;
+  }
+
+  return createPortal(
+    <div className="pointer-events-none fixed bottom-5 right-4 z-40 sm:bottom-6 sm:right-6">
+      <Button
+        aria-label={label}
+        className="pointer-events-auto min-w-0 px-0"
+        onClick={onClick}
+        type="button"
+      >
+        +
+      </Button>
+    </div>,
+    document.body,
   );
 }
 
@@ -891,22 +928,15 @@ function CreateItemModal({
 
         <div className="relative">
           {createTab === "pointTypes" ? (
-            <form className="grid grid-cols-2 gap-4 md:grid-cols-3" onSubmit={onPointTypeCreate}>
+            <form className="grid gap-4" onSubmit={onPointTypeCreate}>
               <AdminInputField
                 autoFocus
-                className="md:col-span-2"
                 label="Name"
                 name="name"
                 placeholder="Chores"
                 required
               />
-              <AdminSelectField
-                defaultValue="amber"
-                label="Theme"
-                name="themeKey"
-                options={THEME_OPTIONS}
-              />
-              <div className="col-span-2 flex gap-3 pt-2 md:col-span-3 md:justify-end">
+              <div className="flex gap-3 pt-2 md:justify-end">
                 <Button color="paper" onClick={onClose} type="button">
                   Cancel
                 </Button>
@@ -919,7 +949,7 @@ function CreateItemModal({
             <form className="grid grid-cols-2 gap-4 md:grid-cols-4" onSubmit={onQuestCreate}>
               <AdminInputField
                 autoFocus
-                className="md:col-span-2"
+                className="col-span-2 md:col-span-2"
                 label="Name"
                 name="name"
                 placeholder="Water the plants"
@@ -961,7 +991,7 @@ function CreateItemModal({
             <form className="grid grid-cols-2 gap-4 md:grid-cols-4" onSubmit={onTicketCreate}>
               <AdminInputField
                 autoFocus
-                className="md:col-span-2"
+                className="col-span-2 md:col-span-2"
                 label="Name"
                 name="name"
                 placeholder="Pick the movie tonight"
@@ -1091,9 +1121,7 @@ function useSortableAdminOrder<T extends string>(serverIds: T[]) {
   const [localOrder, setLocalOrder] = useState<T[]>([]);
   const [draggingId, setDraggingId] = useState<T | null>(null);
   const [pendingServerSignature, setPendingServerSignature] = useState<string | null>(null);
-  const orderRef = useRef<T[]>([]);
   const dragStartOrderRef = useRef<T[]>([]);
-  const dropCommittedRef = useRef(false);
 
   const serverSignature = serverIds.join("|");
   const localOrderMatchesServerItems = haveSameIds(localOrder, serverIds);
@@ -1110,83 +1138,60 @@ function useSortableAdminOrder<T extends string>(serverIds: T[]) {
       : serverIds;
 
   function currentOrderSnapshot() {
-    if (haveSameIds(orderRef.current, serverIds)) {
-      return [...orderRef.current];
-    }
-
     return [...orderedIds];
   }
 
-  function handleDragStart(event: ReactDragEvent<HTMLElement>, itemId: T) {
-    event.dataTransfer.effectAllowed = "move";
-    event.dataTransfer.setData("text/plain", String(itemId));
-
+  function handleDragStart(event: DragStartEvent) {
+    const itemId = String(event.active.id) as T;
     const startOrder = currentOrderSnapshot();
+    if (!startOrder.includes(itemId)) {
+      return;
+    }
+
     dragStartOrderRef.current = startOrder;
-    dropCommittedRef.current = false;
-    orderRef.current = startOrder;
     setPendingServerSignature(null);
     setLocalOrder(startOrder);
     setDraggingId(itemId);
   }
 
-  function handleDragOver(event: ReactDragEvent<HTMLElement>, targetId: T) {
-    event.preventDefault();
+  function handleDragEnd(event: DragEndEvent) {
+    const startOrder = dragStartOrderRef.current;
+    dragStartOrderRef.current = [];
+    const activeId = draggingId ?? (String(event.active.id) as T);
+    const overId = event.over ? (String(event.over.id) as T) : null;
 
-    if (!draggingId || draggingId === targetId) {
-      return;
+    if (!activeId || !overId) {
+      resetToServer();
+      return null;
     }
 
-    setLocalOrder((current) => {
-      const sourceOrder =
-        haveSameIds(current, serverIds) && current.length > 0
-          ? current
-          : currentOrderSnapshot();
-      const nextOrder = moveItemBeforeTarget(sourceOrder, draggingId, targetId);
-
-      if (areIdListsEqual(sourceOrder, nextOrder)) {
-        orderRef.current = sourceOrder;
-        return sourceOrder;
-      }
-
-      orderRef.current = nextOrder;
-      return nextOrder;
-    });
-  }
-
-  function handleDrop(event: ReactDragEvent<HTMLElement>) {
-    event.preventDefault();
-
-    const startOrder = dragStartOrderRef.current;
-    const nextOrder = currentOrderSnapshot();
-
-    dropCommittedRef.current = true;
-    dragStartOrderRef.current = [];
     setDraggingId(null);
 
+    const sourceOrder = currentOrderSnapshot();
+    const activeIndex = sourceOrder.indexOf(activeId);
+    const overIndex = sourceOrder.indexOf(overId);
+
+    if (activeIndex === -1 || overIndex === -1) {
+      resetToServer();
+      return null;
+    }
+
+    const nextOrder = arrayMove(sourceOrder, activeIndex, overIndex);
     if (startOrder.length === 0 || areIdListsEqual(startOrder, nextOrder)) {
       return null;
     }
 
+    setLocalOrder(nextOrder);
     setPendingServerSignature(serverSignature);
     return nextOrder;
   }
 
-  function handleDragEnd() {
-    if (!dropCommittedRef.current) {
-      resetToServer();
-      return;
-    }
-
-    dropCommittedRef.current = false;
-    dragStartOrderRef.current = [];
-    setDraggingId(null);
+  function handleDragCancel() {
+    resetToServer();
   }
 
   function resetToServer() {
-    orderRef.current = [...serverIds];
     dragStartOrderRef.current = [];
-    dropCommittedRef.current = false;
     setPendingServerSignature(null);
     setLocalOrder([]);
     setDraggingId(null);
@@ -1194,10 +1199,9 @@ function useSortableAdminOrder<T extends string>(serverIds: T[]) {
 
   return {
     draggingId,
+    handleDragCancel,
     handleDragEnd,
-    handleDragOver,
     handleDragStart,
-    handleDrop,
     orderedIds,
     resetToServer,
   };
@@ -1230,43 +1234,12 @@ function haveSameIds<T extends string>(left: T[], right: T[]) {
   return left.every((value) => rightIdSet.has(value));
 }
 
-function moveItemBeforeTarget<T extends string>(
-  items: T[],
-  movingItem: T,
-  targetItem: T,
-) {
-  const movingIndex = items.indexOf(movingItem);
-  const targetIndex = items.indexOf(targetItem);
-
-  if (
-    movingIndex === -1 ||
-    targetIndex === -1 ||
-    movingIndex === targetIndex
-  ) {
-    return items;
-  }
-
-  const nextItems = [...items];
-  nextItems.splice(movingIndex, 1);
-  nextItems.splice(targetIndex, 0, movingItem);
-  return nextItems;
-}
-
 function readString(formData: FormData, key: string) {
   return String(formData.get(key) ?? "").trim();
 }
 
 function readNumber(formData: FormData, key: string) {
   return Number(formData.get(key) ?? 0);
-}
-
-function readTheme(formData: FormData) {
-  return readString(formData, "themeKey") as
-    | "amber"
-    | "olive"
-    | "periwinkle"
-    | "rose"
-    | "mocha";
 }
 
 function getScreenTimeExtensionTicketName(target: "youtube" | "geometry_dash") {
