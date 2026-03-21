@@ -55,9 +55,6 @@ function SetupScreen() {
         <div className="mb-6 flex items-center gap-5">
           <MascotMark />
           <div>
-            <p className="text-xs font-black uppercase tracking-[0.5em] text-[var(--muted)]">
-              TuJo Point
-            </p>
             <h1 className="font-display text-5xl text-[var(--ink)]">
               Convex URL Needed
             </h1>

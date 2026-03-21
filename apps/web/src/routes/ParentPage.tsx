@@ -30,7 +30,7 @@ export function ParentPage() {
 
   if (!data) {
     return (
-      <ShellFrame route="parent">
+      <ShellFrame>
         <LoadingPanel label="Loading the parent admin..." />
       </ShellFrame>
     );
@@ -123,7 +123,7 @@ export function ParentPage() {
   }
 
   return (
-    <ShellFrame route="parent">
+    <ShellFrame>
       {flash ? <FlashBanner message={flash.message} tone={flash.tone} /> : null}
 
       <Panel

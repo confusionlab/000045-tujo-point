@@ -1,5 +1,4 @@
 import type { ReactNode } from "react";
-import { Link } from "react-router-dom";
 
 function cn(...parts: Array<string | false | null | undefined>) {
   return parts.filter(Boolean).join(" ");
@@ -22,68 +21,14 @@ export function MascotMark() {
 }
 
 export function ShellFrame({
-  route,
   children,
 }: {
-  route: "tutu" | "parent";
   children: ReactNode;
 }) {
   return (
     <div className="mx-auto min-h-screen max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
-      <header className="panel mb-6 flex flex-col gap-4 px-6 py-5 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex items-center gap-4">
-          <MascotMark />
-          <div>
-            <p className="text-xs font-black uppercase tracking-[0.5em] text-[var(--muted)]">
-              TuJo Point
-            </p>
-            <h1 className="font-display text-4xl text-[var(--ink)] sm:text-5xl">
-              {route === "tutu" ? "Tutu Board" : "Parent Admin"}
-            </h1>
-            <p className="max-w-xl text-sm text-[var(--muted)] sm:text-base">
-              {route === "tutu"
-                ? "Quests send approval requests, tickets spend points right away, and screen time stays visible."
-                : "Approve quests, tune point types, and manage screen time defaults from one place."}
-            </p>
-          </div>
-        </div>
-
-        <nav className="flex items-center gap-3 self-start sm:self-center">
-          <RouteLink active={route === "tutu"} to="/tutu">
-            Child
-          </RouteLink>
-          <RouteLink active={route === "parent"} to="/parent">
-            Parent
-          </RouteLink>
-        </nav>
-      </header>
-
       {children}
     </div>
-  );
-}
-
-export function RouteLink({
-  active,
-  to,
-  children,
-}: {
-  active: boolean;
-  to: string;
-  children: ReactNode;
-}) {
-  return (
-    <Link
-      className={cn(
-        "rounded-full border px-4 py-2 font-bold transition",
-        active
-          ? "border-[var(--ink)] bg-[var(--ink)] text-white"
-          : "border-[var(--line)] bg-white/70 text-[var(--ink)] hover:-translate-y-0.5",
-      )}
-      to={to}
-    >
-      {children}
-    </Link>
   );
 }
 
@@ -93,7 +38,7 @@ export function Panel({
   children,
   accent = "plain",
 }: {
-  title: string;
+  title?: string;
   subtitle?: string;
   children: ReactNode;
   accent?: "plain" | "paper";
@@ -105,14 +50,18 @@ export function Panel({
         accent === "paper" && "paper-panel",
       )}
     >
-      <div className="mb-4 flex items-end justify-between gap-4">
-        <div>
-          <h2 className="font-display text-3xl text-[var(--ink)]">{title}</h2>
-          {subtitle ? (
-            <p className="mt-1 text-sm text-[var(--muted)]">{subtitle}</p>
-          ) : null}
+      {title || subtitle ? (
+        <div className="mb-4 flex items-end justify-between gap-4">
+          <div>
+            {title ? (
+              <h2 className="font-display text-3xl text-[var(--ink)]">{title}</h2>
+            ) : null}
+            {subtitle ? (
+              <p className="mt-1 text-sm text-[var(--muted)]">{subtitle}</p>
+            ) : null}
+          </div>
         </div>
-      </div>
+      ) : null}
       {children}
     </section>
   );

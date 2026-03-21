@@ -5,7 +5,7 @@ import type { Id } from "@convex/_generated/dataModel";
 import { Panel, SectionTabs, ShellFrame, ActionButton, FlashBanner, LoadingPanel, EmptyState } from "@/components/ui";
 import { formatActiveTime, formatDelta, formatRemainingTime, formatTimestamp, screenTargetLabel, themeClasses } from "@/lib/formatters";
 
-type ChildSection = "points" | "tickets" | "quests";
+type ChildSection = "points" | "tickets" | "quests" | "screenTime";
 
 export function ChildPage() {
   const data = useQuery(api.dashboard.child, {});
@@ -63,26 +63,23 @@ export function ChildPage() {
 
   if (!data) {
     return (
-      <ShellFrame route="tutu">
+      <ShellFrame>
         <LoadingPanel label="Loading the child board..." />
       </ShellFrame>
     );
   }
 
   return (
-    <ShellFrame route="tutu">
+    <ShellFrame>
       {flash ? <FlashBanner message={flash.message} tone={flash.tone} /> : null}
 
-      <Panel
-        accent="paper"
-        subtitle="A soft, single-purpose board for earning points, spending tickets, and keeping screen time visible."
-        title="Choose Your Lane"
-      >
+      <Panel accent="paper">
         <SectionTabs
           items={[
             { value: "points", label: "Points" },
             { value: "tickets", label: "Tickets" },
             { value: "quests", label: "Quests" },
+            { value: "screenTime", label: "Screen Time" },
           ]}
           onChange={setSection}
           value={section}
@@ -100,38 +97,6 @@ export function ChildPage() {
                     {pointType.name}
                   </p>
                   <p className="mt-2 font-display text-6xl">{pointType.balance}</p>
-                </div>
-              ))}
-            </div>
-
-            <div className="grid gap-4 xl:grid-cols-2">
-              {screenSummary.map((entry) => (
-                <div
-                  key={entry.target}
-                  className="rounded-[2rem] border border-[var(--line)] bg-white/85 p-5"
-                >
-                  <div className="flex items-start justify-between gap-4">
-                    <div>
-                      <p className="text-xs font-black uppercase tracking-[0.3em] text-[var(--muted)]">
-                        Screen Time
-                      </p>
-                      <h3 className="font-display text-3xl text-[var(--ink)]">
-                        {entry.label}
-                      </h3>
-                    </div>
-                    <div className="rounded-full bg-[var(--cream)] px-3 py-2 text-xs font-bold text-[var(--muted)]">
-                      {entry.localDate}
-                    </div>
-                  </div>
-                  <div className="mt-5 grid gap-3 sm:grid-cols-3">
-                    <ScreenMetric label="Remaining" value={formatRemainingTime(entry.remainingSeconds)} />
-                    <ScreenMetric label="Used Today" value={formatActiveTime(entry.activeUsedSeconds)} />
-                    <ScreenMetric label="Extra Time" value={`${entry.extraGrantedMinutes}m`} />
-                  </div>
-                  <p className="mt-4 text-sm text-[var(--muted)]">
-                    The 18 minute play / 2 minute eye break cycle stays active even after buying more
-                    time.
-                  </p>
                 </div>
               ))}
             </div>
@@ -274,6 +239,43 @@ export function ChildPage() {
               </div>
             ))}
           </div>
+        ) : null}
+
+        {section === "screenTime" ? (
+          screenSummary.length > 0 ? (
+            <div className="grid gap-4 xl:grid-cols-2">
+              {screenSummary.map((entry) => (
+                <div
+                  key={entry.target}
+                  className="rounded-[2rem] border border-[var(--line)] bg-white/85 p-5"
+                >
+                  <div className="flex items-start justify-between gap-4">
+                    <div>
+                      <p className="text-xs font-black uppercase tracking-[0.3em] text-[var(--muted)]">
+                        Screen Time
+                      </p>
+                      <h3 className="font-display text-3xl text-[var(--ink)]">
+                        {entry.label}
+                      </h3>
+                    </div>
+                    <div className="rounded-full bg-[var(--cream)] px-3 py-2 text-xs font-bold text-[var(--muted)]">
+                      {entry.localDate}
+                    </div>
+                  </div>
+                  <div className="mt-5 grid gap-3 sm:grid-cols-3">
+                    <ScreenMetric label="Remaining" value={formatRemainingTime(entry.remainingSeconds)} />
+                    <ScreenMetric label="Used Today" value={formatActiveTime(entry.activeUsedSeconds)} />
+                    <ScreenMetric label="Extra Time" value={`${entry.extraGrantedMinutes}m`} />
+                  </div>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <EmptyState
+              body="The parent can set up screen time targets here."
+              title="No screen time yet"
+            />
+          )
         ) : null}
       </Panel>
     </ShellFrame>
