@@ -10,10 +10,11 @@ type PeekEdge = (typeof PEEK_EDGES)[number];
 type PeekPlacement = {
   edge: PeekEdge;
   left?: string;
-  rotation: number;
-  scaleX: 1 | -1;
+  tilt: number;
   top?: string;
 };
+
+type PeekPhase = "hidden" | "entering" | "visible" | "exiting";
 
 function randomBetween(min: number, max: number) {
   return min + Math.random() * (max - min);
@@ -33,9 +34,7 @@ function createRandomPlacement(previousEdge: PeekEdge | null): PeekPlacement {
   return {
     edge,
     left: edge === "top" || edge === "bottom" ? randomPercent(10, 72) : undefined,
-    rotation: Number(randomBetween(-11, 11).toFixed(2)),
-    scaleX:
-      edge === "right" ? -1 : edge === "left" ? 1 : Math.random() > 0.5 ? -1 : 1,
+    tilt: Number(randomBetween(-8, 8).toFixed(2)),
     top: edge === "left" || edge === "right" ? randomPercent(14, 72) : undefined,
   };
 }
@@ -45,7 +44,7 @@ export function PeekabooCat() {
   const previousEdgeRef = useRef<PeekEdge | null>(null);
   const meowPlayersRef = useRef<HTMLAudioElement[]>([]);
   const [placement, setPlacement] = useState<PeekPlacement>(() => createRandomPlacement(null));
-  const [visible, setVisible] = useState(false);
+  const [phase, setPhase] = useState<PeekPhase>("hidden");
 
   const clearRevealTimer = useEffectEvent(() => {
     if (revealTimerRef.current === null) {
@@ -61,7 +60,7 @@ export function PeekabooCat() {
 
     previousEdgeRef.current = nextPlacement.edge;
     setPlacement(nextPlacement);
-    setVisible(true);
+    setPhase("entering");
   });
 
   const scheduleReveal = useEffectEvent(() => {
@@ -90,8 +89,8 @@ export function PeekabooCat() {
   });
 
   const hideCat = useEffectEvent(() => {
-    setVisible(false);
-    scheduleReveal();
+    clearRevealTimer();
+    setPhase((currentPhase) => (currentPhase === "hidden" ? currentPhase : "exiting"));
   });
 
   useEffect(() => {
@@ -114,15 +113,14 @@ export function PeekabooCat() {
     };
   }, []);
 
-  if (!visible) {
+  if (phase === "hidden") {
     return null;
   }
 
   const style = {
     ...(placement.left ? { "--peek-left": placement.left } : {}),
     ...(placement.top ? { "--peek-top": placement.top } : {}),
-    "--peek-rotation": `${placement.rotation}deg`,
-    "--peek-scale-x": String(placement.scaleX),
+    "--peek-tilt": `${placement.tilt}deg`,
   } as CSSProperties;
 
   return (
@@ -130,6 +128,22 @@ export function PeekabooCat() {
       aria-label="Tap the peeking Tujo cat"
       className="peekaboo-cat"
       data-edge={placement.edge}
+      data-phase={phase}
+      onAnimationEnd={(event) => {
+        if (event.currentTarget !== event.target) {
+          return;
+        }
+
+        if (phase === "entering") {
+          setPhase("visible");
+          return;
+        }
+
+        if (phase === "exiting") {
+          setPhase("hidden");
+          scheduleReveal();
+        }
+      }}
       onClick={() => {
         playRandomMeow();
         hideCat();
