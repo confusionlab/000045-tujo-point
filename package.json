@@ -2,6 +2,9 @@
   "name": "tujo-point",
   "private": true,
   "packageManager": "pnpm@10.17.0",
+  "engines": {
+    "node": "22.x"
+  },
   "scripts": {
     "dev": "concurrently -n web,convex \"pnpm --filter @tujo-point/web dev --host 0.0.0.0\" \"pnpm convex:dev\"",
     "convex:dev": "convex dev",
