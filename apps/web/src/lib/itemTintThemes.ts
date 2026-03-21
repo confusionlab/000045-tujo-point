@@ -42,6 +42,7 @@ export type ItemTintTheme = {
   accent: string;
   buttonStyle: ItemButtonStyle;
   cardStyle: ItemCardStyle;
+  tintColor: ItemTintColor;
 };
 
 const ITEM_TINT_THEME_CONFIG: Record<ItemTintColor, ItemTintThemeConfig> = {
@@ -120,6 +121,7 @@ export function getItemTintTheme(
       "--item-card-face": config.face,
       "--item-card-wash": config.wash,
     },
+    tintColor: resolvedTintColor,
   };
 }
 

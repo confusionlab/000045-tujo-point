@@ -2,6 +2,7 @@ import { useMutation, useQuery } from "convex/react";
 import { useMemo, useState, type ReactNode } from "react";
 import { api } from "@convex/_generated/api";
 import type { Id } from "@convex/_generated/dataModel";
+import { TicketCard } from "@/components/TicketCard";
 import { SectionTabs, ShellFrame, Button, Card, FlashBanner, LoadingPanel, EmptyState } from "@/components/ui";
 import {
   formatDelta,
@@ -173,44 +174,27 @@ export function ChildPage() {
                             ticket.screenTarget,
                           )
                         : ticket.name;
-                    const ticketTintTheme = getItemTintTheme(ticket.tintColor, String(ticket._id));
-
                     return (
-                      <Card
-                        as="article"
-                        className="item-tint-card"
+                      <TicketCard
+                        actionColor={pointsNeeded > 0 ? "paper" : "gold"}
+                        actionDisabled={pointsNeeded > 0}
+                        actionLabel={
+                          pointsNeeded > 0
+                            ? `Earn ${pointsNeeded} more point${pointsNeeded === 1 ? "" : "s"}`
+                            : "Use"
+                        }
+                        actionLoading={busyKey === ticket._id}
                         key={ticket._id}
-                        padding="md"
-                        shadow="soft"
-                        style={ticketTintTheme.cardStyle}
-                        tone="paper"
-                      >
-                        <div className="flex flex-col gap-4">
-                          <div>
-                            <p className="font-display text-3xl text-[var(--ink)]">{ticketLabel}</p>
-                            <p className="text-sm font-semibold text-[var(--muted)]">
-                              {formatTicketCostLabel(ticket.costPoints, group.pointType.name)}
-                            </p>
-                          </div>
-                          <div className="flex justify-end">
-                            {pointsNeeded > 0 ? (
-                              <Button color="paper" disabled size="sm">
-                                Earn {pointsNeeded} more point{pointsNeeded === 1 ? "" : "s"}
-                              </Button>
-                            ) : (
-                              <Button
-                                color="paper"
-                                loading={busyKey === ticket._id}
-                                onClick={() => handleTicketUse(ticket._id, ticketLabel)}
-                                size="sm"
-                                style={ticketTintTheme.buttonStyle}
-                              >
-                                Use
-                              </Button>
-                            )}
-                          </div>
-                        </div>
-                      </Card>
+                        onAction={
+                          pointsNeeded > 0
+                            ? undefined
+                            : () => handleTicketUse(ticket._id, ticketLabel)
+                        }
+                        subtitle={formatTicketCostLabel(ticket.costPoints, group.pointType.name)}
+                        tintColor={ticket.tintColor}
+                        tintSeed={String(ticket._id)}
+                        title={ticketLabel}
+                      />
                     );
                   })
                 ) : (
