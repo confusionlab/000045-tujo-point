@@ -51,32 +51,34 @@ export function TicketCard({
         }}
       />
 
-      <div className="absolute inset-x-[12%] bottom-[10.5%] top-[11.5%] z-10 flex flex-col items-center text-center">
-        <div className="flex min-h-0 w-full flex-1 flex-col items-center justify-center px-[2%]">
+      <div className="absolute inset-x-[16.5%] bottom-[15%] top-[16%] z-10 overflow-hidden">
+        <div className="flex h-full w-full flex-col items-center overflow-hidden text-center">
+          <div className="flex min-h-0 w-full flex-1 flex-col items-center justify-center overflow-hidden">
           <h3
-            className="w-full break-words font-display text-[clamp(1.62rem,3.48vw,2.7rem)] leading-[0.92] text-[var(--ink)]"
+            className="w-full overflow-hidden break-words font-display text-[clamp(1.62rem,3.48vw,2.7rem)] leading-[0.92] text-[var(--ink)]"
           >
             {title}
           </h3>
           <p
-            className="mt-3 w-full text-base font-extrabold tracking-[-0.02em] [text-wrap:balance] sm:text-lg"
+            className="w-full overflow-hidden text-base font-extrabold tracking-[-0.02em] [text-wrap:balance] sm:text-lg"
             style={{ color: theme.accent }}
           >
             {subtitle}
           </p>
-        </div>
+          </div>
 
-        <Button
-          className="mt-4"
-          color="paper"
-          disabled={actionDisabled}
-          loading={actionLoading}
-          onClick={onAction}
-          size="sm"
-          style={theme.buttonStyle}
-        >
-          {actionLabel}
-        </Button>
+          <Button
+            className="mt-3 shrink-0"
+            color="paper"
+            disabled={actionDisabled}
+            loading={actionLoading}
+            onClick={onAction}
+            size="sm"
+            style={theme.buttonStyle}
+          >
+            {actionLabel}
+          </Button>
+        </div>
       </div>
     </article>
   );
