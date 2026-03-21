@@ -1530,32 +1530,28 @@ function AdminSelectField({
   placeholder?: string;
 }) {
   const fieldId = useId();
-  const optionSignature = options.map((option) => option.value).join("|");
-  const fallbackValue = defaultValue ?? options[0]?.value ?? "";
   const hasOptions = options.length > 0;
-  const hiddenInputRef = useRef<HTMLInputElement>(null);
-  const selectRenderKey = `${name}:${fallbackValue}:${optionSignature}`;
+  const fallbackValue = defaultValue ?? options[0]?.value ?? "";
+  const optionSignature = options.map((option) => option.value).join("|");
+  const [selectedValue, setSelectedValue] = useState(hasOptions ? fallbackValue : "");
+
+  useEffect(() => {
+    setSelectedValue(hasOptions ? fallbackValue : "");
+  }, [fallbackValue, hasOptions, optionSignature]);
 
   return (
     <div className={cn("space-y-2", className)}>
       <Label htmlFor={fieldId}>{label}</Label>
       <input
-        defaultValue={hasOptions ? fallbackValue : ""}
-        key={selectRenderKey}
         name={name}
         readOnly
-        ref={hiddenInputRef}
         type="hidden"
+        value={selectedValue}
       />
       <Select
-        defaultValue={hasOptions ? fallbackValue : undefined}
         disabled={disabled || !hasOptions}
-        key={selectRenderKey}
-        onValueChange={(nextValue) => {
-          if (hiddenInputRef.current) {
-            hiddenInputRef.current.value = nextValue;
-          }
-        }}
+        onValueChange={setSelectedValue}
+        value={hasOptions ? selectedValue : undefined}
       >
         <SelectTrigger id={fieldId}>
           <SelectValue placeholder={placeholder ?? `Select ${label.toLowerCase()}`} />
