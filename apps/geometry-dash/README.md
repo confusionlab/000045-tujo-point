@@ -6,7 +6,7 @@ Minimal macOS background utility to enforce Steam-game breaks outside of Apple's
 
 - Tracks active play time only while a Steam game is the frontmost app.
 - At 18 minutes, sends `SIGSTOP` to the detected Steam game process.
-- Shows black full-screen overlay with text: `look out the window`.
+- Shows a black full-screen overlay only on the detected Geometry Dash display/Space with text: `look out the window`.
 - No timer, progress bar, or skip controls.
 - Ends break after 2 minutes, or immediately if the game quits.
 - Resets play timer after each break end.

@@ -18,6 +18,14 @@ public final class ScreenTimeCoordinator {
     private var isDailyLimitActive: Bool = false
     private var lastRemoteRefresh: Date = .distantPast
 
+    nonisolated static func shouldPresentGameOverlay(hasResolvedGameScreen: Bool) -> Bool {
+        hasResolvedGameScreen
+    }
+
+    nonisolated static func shouldPresentDailyLimitOverlay(gameFrontmost: Bool, isBreakActive: Bool) -> Bool {
+        gameFrontmost && !isBreakActive
+    }
+
     public init() {
         self.detector = GameDetector()
         self.breakEnforcer = BreakEnforcer()
@@ -158,26 +166,33 @@ public final class ScreenTimeCoordinator {
             let pausedPIDs = processController.stopProcesses(currentGamePIDs)
             breakEnforcer.beginBreak(pausedPIDs: pausedPIDs.isEmpty ? currentGamePIDs : pausedPIDs)
 
-            var screens = detector.gameScreens(for: currentGamePIDs)
-            if screens.isEmpty {
-                screens = NSScreen.screens
-                Logger.log("screen_target_fallback", fields: ["target": "all_displays"])
-            }
+            let screens = detector.gameScreens(for: currentGamePIDs)
+            let shouldPresentOverlay = Self.shouldPresentGameOverlay(
+                hasResolvedGameScreen: !screens.isEmpty
+            )
 
-            NSApp.activate(ignoringOtherApps: true)
-            meowPlayer.playRandomMeow()
-            Task { @MainActor [weak self] in
-                guard let self else { return }
-                overlayController.show(
-                    on: screens,
-                    title: "look out the window",
-                    subtitle: breakSubtitle(for: currentState),
-                    detailText: pointBalanceText(for: currentState)
-                )
+            if shouldPresentOverlay {
+                NSApp.activate(ignoringOtherApps: true)
+                meowPlayer.playRandomMeow()
+                Task { @MainActor [weak self] in
+                    guard let self else { return }
+                    overlayController.show(
+                        on: screens,
+                        title: "look out the window",
+                        subtitle: breakSubtitle(for: currentState),
+                        detailText: pointBalanceText(for: currentState)
+                    )
+                }
+            } else {
+                Logger.log("overlay_suppressed", fields: [
+                    "mode": "break",
+                    "reason": "game_window_not_visible"
+                ])
             }
             Logger.log("break_started", fields: [
                 "paused_pids": pidList(breakEnforcer.pausedPIDs),
-                "screen_count": String(screens.count)
+                "screen_count": String(screens.count),
+                "overlay": shouldPresentOverlay ? "shown" : "suppressed"
             ])
 
         case .endBreak(let reason):
@@ -209,7 +224,10 @@ public final class ScreenTimeCoordinator {
                 if !breakEnforcer.isBreakActive {
                     overlayController.hide()
                 }
-            } else if !breakEnforcer.isBreakActive {
+            } else if Self.shouldPresentDailyLimitOverlay(
+                gameFrontmost: gameFrontmost,
+                isBreakActive: breakEnforcer.isBreakActive
+            ) {
                 presentDailyLimitOverlay(for: currentState)
             }
         }
@@ -241,9 +259,13 @@ public final class ScreenTimeCoordinator {
     }
 
     private func presentDailyLimitOverlay(for state: ScreenTimeState) {
-        var screens = detector.gameScreens(for: limitedPIDs)
-        if screens.isEmpty {
-            screens = NSScreen.screens
+        let screens = detector.gameScreens(for: limitedPIDs)
+        guard Self.shouldPresentGameOverlay(hasResolvedGameScreen: !screens.isEmpty) else {
+            Logger.log("overlay_suppressed", fields: [
+                "mode": "daily_limit",
+                "reason": "game_window_not_visible"
+            ])
+            return
         }
 
         overlayController.show(

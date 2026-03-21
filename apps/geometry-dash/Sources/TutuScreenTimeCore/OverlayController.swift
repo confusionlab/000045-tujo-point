@@ -9,6 +9,12 @@ private final class OverlayWindow: NSWindow {
 
 @MainActor
 final class OverlayController {
+    nonisolated static let windowCollectionBehavior: NSWindow.CollectionBehavior = [
+        .fullScreenAuxiliary,
+        .stationary,
+        .ignoresCycle,
+    ]
+
     private var windows: [NSWindow] = []
     private var actionTrampolines: [ActionTrampoline] = []
     private let tujoImage = AppResources
@@ -42,7 +48,7 @@ final class OverlayController {
             window.backgroundColor = .black
             window.isOpaque = true
             window.hasShadow = false
-            window.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
+            window.collectionBehavior = Self.windowCollectionBehavior
             window.ignoresMouseEvents = false
             window.isMovable = false
             window.titleVisibility = .hidden
