@@ -38,8 +38,8 @@ export function TicketCard({
         className="absolute inset-0 pointer-events-none"
         style={{
           backgroundColor: theme.tintColor,
-          mixBlendMode: "multiply",
-          opacity: 0.54,
+          mixBlendMode: "color",
+          opacity: 0.82,
           WebkitMaskImage: `url("${TICKET_ART_PATH}")`,
           WebkitMaskPosition: "center",
           WebkitMaskRepeat: "no-repeat",
