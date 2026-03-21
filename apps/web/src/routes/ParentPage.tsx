@@ -438,23 +438,25 @@ export function ParentPage() {
               <div className="space-y-5">
                 {orderedPointTypes.map((pointType) => (
                   <SortableAdminCard
-                    actionMenu={(
-                      <AdminCardMenu
-                        label={pointType.name}
-                        onArchive={() =>
-                          wrapAction(
-                            () => archivePointType({ id: pointType._id }),
-                            "Point type archived.",
-                          )
-                        }
-                        onEdit={() => openEditModal({ tab: "pointTypes", id: pointType._id })}
-                      />
-                    )}
                     id={pointType._id}
                     key={pointType._id}
                   >
                     <div className="space-y-4">
-                      <p className="font-display text-3xl text-[var(--ink)]">{pointType.name}</p>
+                      <div className="flex items-start justify-between gap-3">
+                        <p className="min-w-0 flex-1 font-display text-3xl leading-[0.95] text-[var(--ink)]">
+                          {pointType.name}
+                        </p>
+                        <AdminCardMenu
+                          label={pointType.name}
+                          onArchive={() =>
+                            wrapAction(
+                              () => archivePointType({ id: pointType._id }),
+                              "Point type archived.",
+                            )
+                          }
+                          onEdit={() => openEditModal({ tab: "pointTypes", id: pointType._id })}
+                        />
+                      </div>
                       <div className="max-w-xs">
                         <AdminSummaryField label="Balance" value={`${pointType.balance} pts`} />
                       </div>
@@ -480,20 +482,22 @@ export function ParentPage() {
               <div className="space-y-5">
                 {orderedQuests.map((quest) => (
                   <SortableAdminCard
-                    actionMenu={(
-                      <AdminCardMenu
-                        label={quest.name}
-                        onArchive={() =>
-                          wrapAction(() => archiveQuest({ id: quest._id }), "Quest archived.")
-                        }
-                        onEdit={() => openEditModal({ tab: "quests", id: quest._id })}
-                      />
-                    )}
                     id={quest._id}
                     key={quest._id}
                   >
                     <div className="space-y-4">
-                      <p className="font-display text-3xl text-[var(--ink)]">{quest.name}</p>
+                      <div className="flex items-start justify-between gap-3">
+                        <p className="min-w-0 flex-1 font-display text-3xl leading-[0.95] text-[var(--ink)]">
+                          {quest.name}
+                        </p>
+                        <AdminCardMenu
+                          label={quest.name}
+                          onArchive={() =>
+                            wrapAction(() => archiveQuest({ id: quest._id }), "Quest archived.")
+                          }
+                          onEdit={() => openEditModal({ tab: "quests", id: quest._id })}
+                        />
+                      </div>
                       <div className="grid grid-cols-2 gap-3">
                         <AdminSummaryField
                           label="Point Type"
@@ -523,23 +527,25 @@ export function ParentPage() {
               <div className="space-y-5">
                 {orderedTickets.map((ticket) => (
                   <SortableAdminCard
-                    actionMenu={(
-                      <AdminCardMenu
-                        label={ticket.name}
-                        onArchive={() =>
-                          wrapAction(
-                            () => archiveTicket({ id: ticket._id }),
-                            "Ticket archived.",
-                          )
-                        }
-                        onEdit={() => openEditModal({ tab: "tickets", id: ticket._id })}
-                      />
-                    )}
                     id={ticket._id}
                     key={ticket._id}
                   >
                     <div className="space-y-4">
-                      <p className="font-display text-3xl text-[var(--ink)]">{ticket.name}</p>
+                      <div className="flex items-start justify-between gap-3">
+                        <p className="min-w-0 flex-1 font-display text-3xl leading-[0.95] text-[var(--ink)]">
+                          {ticket.name}
+                        </p>
+                        <AdminCardMenu
+                          label={ticket.name}
+                          onArchive={() =>
+                            wrapAction(
+                              () => archiveTicket({ id: ticket._id }),
+                              "Ticket archived.",
+                            )
+                          }
+                          onEdit={() => openEditModal({ tab: "tickets", id: ticket._id })}
+                        />
+                      </div>
                       <div className="grid grid-cols-2 gap-3">
                         <AdminSummaryField
                           label="Point Type"
@@ -825,11 +831,9 @@ function AdminFormCard({
 }
 
 function SortableAdminCard({
-  actionMenu,
   children,
   id,
 }: {
-  actionMenu: ReactNode;
   children: ReactNode;
   id: string;
 }) {
@@ -857,9 +861,7 @@ function SortableAdminCard({
         {...attributes}
         {...listeners}
       >
-        <div className="flex justify-end">{actionMenu}</div>
-
-        <div className="mt-3">{children}</div>
+        {children}
       </Card>
     </div>
   );
@@ -884,7 +886,7 @@ function AdminCardMenu({
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
         <button
-          className="inline-flex size-10 items-center justify-center rounded-full border border-[var(--line)] bg-white/85 text-[var(--muted)] shadow-sm transition hover:bg-white"
+          className="inline-flex shrink-0 items-center justify-center p-1 text-[var(--muted)] transition hover:text-[var(--ink)]"
           onClick={stopMenuEvent}
           onPointerDown={stopMenuEvent}
           type="button"
