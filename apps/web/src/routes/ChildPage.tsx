@@ -124,120 +124,126 @@ export function ChildPage() {
   }
 
   return (
-    <ShellFrame>
-      <SectionTabs
-        items={[
-          {
-            value: "quests",
-            label: "Quests",
-            icon: <SectionQuestsIcon />,
-            style: QUESTS_SECTION_BUTTON_STYLE,
-          },
-          {
-            value: "points",
-            label: "Points",
-            icon: <SectionPointsIcon />,
-            style: POINTS_SECTION_BUTTON_STYLE,
-          },
-          {
-            value: "tickets",
-            label: "Tickets",
-            icon: <SectionTicketsIcon />,
-            style: TICKETS_SECTION_BUTTON_STYLE,
-          },
-          {
-            value: "screenTime",
-            label: "Screen Time",
-            icon: <SectionScreenTimeIcon />,
-            style: SCREEN_TIME_SECTION_BUTTON_STYLE,
-          },
-        ]}
-        onChange={setSection}
-        value={section}
-      />
+    <ShellFrame className="flex flex-col overflow-hidden" fullHeight>
+      <div className="shrink-0">
+        <SectionTabs
+          items={[
+            {
+              value: "quests",
+              label: "Quests",
+              icon: <SectionQuestsIcon />,
+              style: QUESTS_SECTION_BUTTON_STYLE,
+            },
+            {
+              value: "points",
+              label: "Points",
+              icon: <SectionPointsIcon />,
+              style: POINTS_SECTION_BUTTON_STYLE,
+            },
+            {
+              value: "tickets",
+              label: "Tickets",
+              icon: <SectionTicketsIcon />,
+              style: TICKETS_SECTION_BUTTON_STYLE,
+            },
+            {
+              value: "screenTime",
+              label: "Screen Time",
+              icon: <SectionScreenTimeIcon />,
+              style: SCREEN_TIME_SECTION_BUTTON_STYLE,
+            },
+          ]}
+          onChange={setSection}
+          value={section}
+        />
+      </div>
 
       {section === "points" ? (
-        <div className="space-y-6">
+        <div className="flex min-h-0 flex-1 flex-col">
           <SectionHeading title="Points" />
 
-          <div className="grid gap-4 md:grid-cols-2">
-            {data.pointTypes.map((pointType) => (
-              <Card
-                key={pointType._id}
-                className="text-[var(--ink)]"
-                padding="md"
-                tone="paper"
-              >
-                <p className="text-xl font-black uppercase tracking-[0.15em]">
-                  {pointType.name}
-                </p>
-                <p className="mt-2 font-display text-6xl">{pointType.balance}</p>
-                <ThirtyDayBarChart
-                  data={pointType.earningsLast30Days}
-                  themeKey={pointType.themeKey}
-                />
-              </Card>
-            ))}
-          </div>
+          <div className="mt-6 min-h-0 flex-1 overflow-y-auto pb-2 pr-1">
+            <div className="space-y-6">
+              <div className="grid gap-4 md:grid-cols-2">
+                {data.pointTypes.map((pointType) => (
+                  <Card
+                    key={pointType._id}
+                    className="text-[var(--ink)]"
+                    padding="md"
+                    tone="paper"
+                  >
+                    <p className="text-xl font-black uppercase tracking-[0.15em]">
+                      {pointType.name}
+                    </p>
+                    <p className="mt-2 font-display text-6xl">{pointType.balance}</p>
+                    <ThirtyDayBarChart
+                      data={pointType.earningsLast30Days}
+                      themeKey={pointType.themeKey}
+                    />
+                  </Card>
+                ))}
+              </div>
 
-          <Card padding="md" tone="paper">
-            <h3 className="font-display text-3xl text-[var(--ink)]">History</h3>
-            <div className="mt-4 space-y-5">
-              {data.recentHistory.length > 0 ? (
-                historyGroups.map((group) => (
-                  <section className="space-y-3" key={group.heading}>
-                    <h4 className="font-display text-2xl text-[var(--ink)]">{group.heading}</h4>
-                    <div className="space-y-3">
-                      {group.items.map((entry) => {
-                        const historyTintTheme = getHistoryEventTheme(entry.deltaPoints);
+              <Card padding="md" tone="paper">
+                <h3 className="font-display text-3xl text-[var(--ink)]">History</h3>
+                <div className="mt-4 space-y-5">
+                  {data.recentHistory.length > 0 ? (
+                    historyGroups.map((group) => (
+                      <section className="space-y-3" key={group.heading}>
+                        <h4 className="font-display text-2xl text-[var(--ink)]">{group.heading}</h4>
+                        <div className="space-y-3">
+                          {group.items.map((entry) => {
+                            const historyTintTheme = getHistoryEventTheme(entry.deltaPoints);
 
-                        return (
-                          <Card
-                            className="item-tint-card flex flex-col gap-1 px-4 py-3 sm:flex-row sm:items-center sm:justify-between"
-                            key={entry._id}
-                            shadow="soft"
-                            style={historyTintTheme.cardStyle}
-                            tone="cream"
-                          >
-                            <div>
-                              <p className="font-bold text-[var(--ink)]">{entry.sourceNameSnapshot}</p>
-                              <p
-                                className="text-sm font-black"
-                                style={{ color: historyTintTheme.accent }}
+                            return (
+                              <Card
+                                className="item-tint-card flex flex-col gap-1 px-4 py-3 sm:flex-row sm:items-center sm:justify-between"
+                                key={entry._id}
+                                shadow="soft"
+                                style={historyTintTheme.cardStyle}
+                                tone="cream"
                               >
-                                {formatTitleCase(entry.pointTypeNameSnapshot)}
-                              </p>
-                            </div>
-                            <p
-                              className="font-display text-3xl"
-                              style={{ color: historyTintTheme.accent }}
-                            >
-                              {formatDelta(entry.deltaPoints)}
-                            </p>
-                          </Card>
-                        );
-                      })}
-                    </div>
-                  </section>
-                ))
-              ) : (
-                <EmptyState
-                  body="Finish a quest or spend a ticket to start your history."
-                  shadow="soft"
-                  title="No history yet"
-                />
-              )}
+                                <div>
+                                  <p className="font-bold text-[var(--ink)]">{entry.sourceNameSnapshot}</p>
+                                  <p
+                                    className="text-sm font-black"
+                                    style={{ color: historyTintTheme.accent }}
+                                  >
+                                    {formatTitleCase(entry.pointTypeNameSnapshot)}
+                                  </p>
+                                </div>
+                                <p
+                                  className="font-display text-3xl"
+                                  style={{ color: historyTintTheme.accent }}
+                                >
+                                  {formatDelta(entry.deltaPoints)}
+                                </p>
+                              </Card>
+                            );
+                          })}
+                        </div>
+                      </section>
+                    ))
+                  ) : (
+                    <EmptyState
+                      body="Finish a quest or spend a ticket to start your history."
+                      shadow="soft"
+                      title="No history yet"
+                    />
+                  )}
+                </div>
+              </Card>
             </div>
-          </Card>
+          </div>
         </div>
       ) : null}
 
       {section === "tickets" ? (
-        <div className="space-y-4">
+        <div className="flex min-h-0 flex-1 flex-col">
           <SectionHeading title="Tickets" />
 
-          <div className="-mx-3 overflow-x-auto px-3 pb-5 pt-2">
-            <div className="mx-auto flex h-[calc(100dvh-11.5rem)] min-h-[34rem] w-max min-w-full items-stretch justify-center gap-4 py-1">
+          <div className="-mx-3 mt-4 min-h-0 flex-1 overflow-x-auto overflow-y-hidden px-3 pb-2 pt-2">
+            <div className="mx-auto flex h-full min-h-0 w-max min-w-full items-stretch justify-center gap-4 py-1">
               {data.ticketGroups.map((group) => (
                 <CategoryColumn
                   key={group.pointType._id}
@@ -290,11 +296,11 @@ export function ChildPage() {
       ) : null}
 
       {section === "quests" ? (
-        <div className="space-y-4">
+        <div className="flex min-h-0 flex-1 flex-col">
           <SectionHeading title="Quests" />
 
-          <div className="-mx-3 overflow-x-auto px-3 pb-5 pt-2">
-            <div className="mx-auto flex h-[calc(100dvh-11.5rem)] min-h-[34rem] w-max min-w-full items-stretch justify-center gap-4 py-1">
+          <div className="-mx-3 mt-4 min-h-0 flex-1 overflow-x-auto overflow-y-hidden px-3 pb-2 pt-2">
+            <div className="mx-auto flex h-full min-h-0 w-max min-w-full items-stretch justify-center gap-4 py-1">
               {data.questGroups.map((group) => (
                 <CategoryColumn
                   key={group.pointType._id}
@@ -370,27 +376,29 @@ export function ChildPage() {
 
       {section === "screenTime" ? (
         screenSummary.length > 0 ? (
-          <div className="space-y-4">
+          <div className="flex min-h-0 flex-1 flex-col">
             <SectionHeading title="Today&apos;s Screen Time" />
-            <div className="grid gap-4 xl:grid-cols-2">
-              {screenSummary.map((entry) => (
-                <Card
-                  key={entry.target}
-                  padding="md"
-                  tone="paper"
-                >
-                  <h3 className="font-display text-3xl text-[var(--ink)]">
-                    {entry.label}
-                  </h3>
-                  <p className="mt-5 font-display text-5xl text-[var(--ink)]">
-                    {formatScreenTimeProgress(
-                      entry.activeUsedSeconds,
-                      entry.baseDailyMinutes,
-                      entry.extraGrantedMinutes,
-                    )}
-                  </p>
-                </Card>
-              ))}
+            <div className="mt-4 min-h-0 flex-1 overflow-y-auto pb-2 pr-1">
+              <div className="grid gap-4 xl:grid-cols-2">
+                {screenSummary.map((entry) => (
+                  <Card
+                    key={entry.target}
+                    padding="md"
+                    tone="paper"
+                  >
+                    <h3 className="font-display text-3xl text-[var(--ink)]">
+                      {entry.label}
+                    </h3>
+                    <p className="mt-5 font-display text-5xl text-[var(--ink)]">
+                      {formatScreenTimeProgress(
+                        entry.activeUsedSeconds,
+                        entry.baseDailyMinutes,
+                        entry.extraGrantedMinutes,
+                      )}
+                    </p>
+                  </Card>
+                ))}
+              </div>
             </div>
           </div>
         ) : (
@@ -408,7 +416,7 @@ export function ChildPage() {
 
 function SectionHeading({ title }: { title: ReactNode }) {
   return (
-    <div className="text-center">
+    <div className="shrink-0 text-center">
       <h2 className="font-display text-[4.9rem] leading-none text-[var(--ink)] sm:text-[5.6rem]">
         {title}
       </h2>
@@ -434,7 +442,7 @@ function CategoryColumn({
         <h3 className="font-display text-3xl text-[var(--ink)]">{pointTypeName}</h3>
       </div>
 
-      <div className="mt-4 min-h-0 overflow-y-auto px-1 py-1">
+      <div className="mt-4 min-h-0 flex-1 overflow-y-auto px-1 py-1">
         <div className="flex flex-col gap-4 pb-5">
           {children}
         </div>

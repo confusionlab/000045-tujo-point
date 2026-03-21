@@ -149,11 +149,21 @@ export function SectionScreenTimeIcon({ className }: { className?: string }) {
 
 export function ShellFrame({
   children,
+  className,
+  fullHeight = false,
 }: {
   children: ReactNode;
+  className?: string;
+  fullHeight?: boolean;
 }) {
   return (
-    <div className="mx-auto min-h-screen max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
+    <div
+      className={cn(
+        "mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8",
+        fullHeight ? "h-[100dvh]" : "min-h-screen",
+        className,
+      )}
+    >
       {children}
     </div>
   );
