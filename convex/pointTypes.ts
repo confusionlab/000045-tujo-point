@@ -2,6 +2,7 @@ import { v } from "convex/values";
 import { mutation } from "./_generated/server";
 import { themeKeys, themeKeyValidator, type ThemeKey } from "./constants";
 import { slugify } from "./lib/format";
+import { sortByOrder } from "./lib/state";
 
 const SORT_ORDER_STEP = 10;
 
@@ -52,25 +53,35 @@ export const reorder = mutation({
     ids: v.array(v.id("pointTypes")),
   },
   handler: async (ctx, args) => {
-    const existingItems = (await ctx.db.query("pointTypes").collect()).filter(
-      (item) => item.isActive,
+    const existingItems = sortByOrder(
+      (await ctx.db.query("pointTypes").collect()).filter(
+        (item) => item.isActive,
+      ),
     );
-    if (existingItems.length !== args.ids.length) {
-      throw new Error("Point type list is out of date. Refresh and try again.");
+    const existingItemsById = new Map(
+      existingItems.map((item) => [String(item._id), item] as const),
+    );
+    const submittedIds = new Set<string>();
+
+    for (const id of args.ids) {
+      const normalizedId = String(id);
+      if (
+        submittedIds.has(normalizedId) ||
+        !existingItemsById.has(normalizedId)
+      ) {
+        throw new Error("Point type order is invalid.");
+      }
+
+      submittedIds.add(normalizedId);
     }
 
-    const existingIds = new Set(existingItems.map((item) => String(item._id)));
-    const proposedIds = new Set(args.ids.map((id) => String(id)));
+    const orderedItems = [
+      ...args.ids.map((id) => existingItemsById.get(String(id))!),
+      ...existingItems.filter((item) => !submittedIds.has(String(item._id))),
+    ];
 
-    if (
-      proposedIds.size !== args.ids.length ||
-      args.ids.some((id) => !existingIds.has(String(id)))
-    ) {
-      throw new Error("Point type order is invalid.");
-    }
-
-    for (const [index, id] of args.ids.entries()) {
-      await ctx.db.patch(id, {
+    for (const [index, item] of orderedItems.entries()) {
+      await ctx.db.patch(item._id, {
         sortOrder: (index + 1) * SORT_ORDER_STEP,
       });
     }
