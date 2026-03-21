@@ -246,35 +246,35 @@ export function ChildPage() {
 
       {section === "screenTime" ? (
         screenSummary.length > 0 ? (
-          <div className="grid gap-4 xl:grid-cols-2">
-            {screenSummary.map((entry) => (
-              <div
-                key={entry.target}
-                className="rounded-[2rem] border border-[var(--line)] bg-white/85 p-5"
-              >
-                <div className="flex items-start justify-between gap-4">
-                  <div>
-                    <p className="text-xs font-black uppercase tracking-[0.3em] text-[var(--muted)]">
-                      Screen Time
-                    </p>
+          <div className="space-y-4">
+            <div className="text-center">
+              <h2 className="font-display text-4xl text-[var(--ink)]">Screen Time</h2>
+            </div>
+            <div className="grid gap-4 xl:grid-cols-2">
+              {screenSummary.map((entry) => (
+                <div
+                  key={entry.target}
+                  className="rounded-[2rem] border border-[var(--line)] bg-white/85 p-5"
+                >
+                  <div className="flex items-start justify-between gap-4">
                     <h3 className="font-display text-3xl text-[var(--ink)]">
                       {entry.label}
                     </h3>
+                    <div className="rounded-full bg-[var(--cream)] px-3 py-2 text-xs font-bold text-[var(--muted)]">
+                      {entry.localDate}
+                    </div>
                   </div>
-                  <div className="rounded-full bg-[var(--cream)] px-3 py-2 text-xs font-bold text-[var(--muted)]">
-                    {entry.localDate}
-                  </div>
+                  <ScreenMetric
+                    label="Today"
+                    value={formatScreenTimeProgress(
+                      entry.activeUsedSeconds,
+                      entry.baseDailyMinutes,
+                      entry.extraGrantedMinutes,
+                    )}
+                  />
                 </div>
-                <ScreenMetric
-                  label="Today"
-                  value={formatScreenTimeProgress(
-                    entry.activeUsedSeconds,
-                    entry.baseDailyMinutes,
-                    entry.extraGrantedMinutes,
-                  )}
-                />
-              </div>
-            ))}
+              ))}
+            </div>
           </div>
         ) : (
           <EmptyState
