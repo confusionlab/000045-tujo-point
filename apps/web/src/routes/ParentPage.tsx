@@ -605,16 +605,16 @@ export function ParentPage() {
                     <span>Active</span>
                     <input className="mt-4 size-5" defaultChecked={policy.isActive} name="isActive" type="checkbox" />
                   </label>
-                  <Card className="px-4 py-4 text-sm text-[var(--muted)]" tone="cream">
+                  <Card className="px-4 py-4 text-sm text-[var(--muted)]" shadow="soft" tone="cream">
                     18m play / 2m rest stays fixed in v1.
                   </Card>
-                  <Card className="px-4 py-4 text-sm text-[var(--muted)]" tone="cream">
+                  <Card className="px-4 py-4 text-sm text-[var(--muted)]" shadow="soft" tone="cream">
                     Remaining today: {formatRemainingTime(policy.remainingSeconds)}
                   </Card>
-                  <Card className="px-4 py-4 text-sm text-[var(--muted)]" tone="cream">
+                  <Card className="px-4 py-4 text-sm text-[var(--muted)]" shadow="soft" tone="cream">
                     Used today: {formatActiveTime(policy.activeUsedSeconds)}
                   </Card>
-                  <Card className="px-4 py-4 text-sm text-[var(--muted)]" tone="cream">
+                  <Card className="px-4 py-4 text-sm text-[var(--muted)]" shadow="soft" tone="cream">
                     Granted today: {policy.grantedTodayMinutes ?? 0} minutes
                   </Card>
                   <div className="md:col-span-4">

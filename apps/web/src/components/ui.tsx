@@ -9,6 +9,7 @@ type ButtonSize = "sm" | "lg";
 type CardTone = "panel" | "paper" | "sandDark" | "cream" | "soft";
 type CardPadding = "none" | "sm" | "md" | "lg";
 type CardElement = "article" | "div" | "section";
+type CardShadow = "default" | "soft" | "none";
 
 type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
   color?: ButtonColor;
@@ -22,6 +23,7 @@ type CardProps = HTMLAttributes<HTMLElement> & {
   children: ReactNode;
   className?: string;
   padding?: CardPadding;
+  shadow?: CardShadow;
   tone?: CardTone;
 };
 
@@ -58,6 +60,7 @@ export function Card({
   children,
   className,
   padding = "none",
+  shadow = "default",
   tone = "paper",
   ...props
 }: CardProps) {
@@ -77,6 +80,8 @@ export function Card({
       className={cn(
         "ui-card",
         toneClass,
+        shadow === "soft" && "ui-card--soft-shadow",
+        shadow === "none" && "ui-card--flat",
         padding === "sm" && "p-4",
         padding === "md" && "p-5",
         padding === "lg" && "p-8",
@@ -213,12 +218,14 @@ export function LoadingPanel({ label }: { label: string }) {
 export function EmptyState({
   title,
   body,
+  shadow = "default",
 }: {
   title: string;
   body: string;
+  shadow?: CardShadow;
 }) {
   return (
-    <Card className="border-dashed px-6 py-10 text-center" tone="soft">
+    <Card className="border-dashed px-6 py-10 text-center" shadow={shadow} tone="soft">
       <p className="font-display text-2xl text-[var(--ink)]">{title}</p>
       <p className="mt-2 text-sm text-[var(--muted)]">{body}</p>
     </Card>
