@@ -11,7 +11,7 @@ private final class OverlayWindow: NSWindow {
 final class OverlayController {
     private var windows: [NSWindow] = []
     private var actionTrampolines: [ActionTrampoline] = []
-    private let tujoImage = Bundle.module
+    private let tujoImage = AppResources
         .url(forResource: "tujo", withExtension: "png")
         .flatMap(NSImage.init(contentsOf:))
 

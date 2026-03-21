@@ -26,6 +26,30 @@
   const MEOW_SOUND_URLS = [1, 2, 3, 4, 5]
     .map((index) => getExtensionAssetUrl(`meow/${index}.mp3`))
     .filter(Boolean);
+  const LIGHT_UI_THEME = {
+    overlayBackdrop:
+      "radial-gradient(circle at top, rgba(255, 227, 173, 0.72), rgba(255, 248, 236, 0.97) 50%), #fffaf1",
+    overlayText: "#33230e",
+    overlayMutedText: "rgba(74, 55, 25, 0.8)",
+    overlaySubtleText: "rgba(102, 76, 35, 0.78)",
+    cardBackground: "linear-gradient(180deg, rgba(255, 252, 246, 0.98), rgba(252, 244, 228, 0.99))",
+    cardBorder: "1px solid rgba(176, 137, 56, 0.22)",
+    cardShadow: "0 30px 90px rgba(147, 108, 46, 0.16)",
+    imageShadow: "drop-shadow(0 18px 30px rgba(165, 124, 52, 0.18))",
+    balance: "#a16b1f",
+    panelBackground: "linear-gradient(180deg, rgba(255, 252, 246, 0.98), rgba(250, 243, 228, 0.98))",
+    panelBorder: "1px solid rgba(176, 137, 56, 0.2)",
+    panelShadow: "0 16px 40px rgba(167, 126, 47, 0.16)",
+    panelText: "#3b2a12",
+    panelMutedText: "#8a7350",
+    pillBorder: "1px solid rgba(176, 137, 56, 0.18)",
+    pillBackground: "rgba(240, 182, 63, 0.12)",
+    buttonBorder: "1px solid rgba(176, 137, 56, 0.22)",
+    buttonBackground: "rgba(255, 249, 239, 0.92)",
+    timerBackground: "rgba(255, 251, 244, 0.94)",
+    timerBorder: "1px solid rgba(176, 137, 56, 0.22)",
+    timerShadow: "0 12px 30px rgba(167, 126, 47, 0.18)"
+  };
 
   if (window.__tutuLookOutsideLoaded) {
     return;
@@ -1628,13 +1652,13 @@
     message.style.fontSize = "clamp(1.05rem, 2vw, 1.35rem)";
     message.style.maxWidth = "34rem";
     message.style.margin = "0";
-    message.style.color = "rgba(255, 247, 232, 0.82)";
+    message.style.color = LIGHT_UI_THEME.overlayMutedText;
     message.style.lineHeight = "1.5";
 
     const dailyInfo = document.createElement("p");
     dailyInfo.textContent = `Time left today: ${formatRemainingMinutes(state.dailyState.remainingSeconds)}`;
     dailyInfo.style.fontSize = "0.96rem";
-    dailyInfo.style.opacity = "0.78";
+    dailyInfo.style.color = LIGHT_UI_THEME.overlaySubtleText;
     dailyInfo.style.margin = "0";
     dailyInfo.style.letterSpacing = "0.02em";
 
@@ -1643,7 +1667,7 @@
     progressContainer.style.maxWidth = "34rem";
     progressContainer.style.height = "1rem";
     progressContainer.style.borderRadius = "999px";
-    progressContainer.style.background = "rgba(255, 248, 230, 0.14)";
+    progressContainer.style.background = "rgba(176, 137, 56, 0.14)";
     progressContainer.style.overflow = "hidden";
 
     const progressBar = document.createElement("div");
@@ -1729,13 +1753,13 @@
     message.style.fontSize = "clamp(1rem, 2vw, 1.2rem)";
     message.style.maxWidth = "34rem";
     message.style.margin = "0";
-    message.style.color = "rgba(255, 247, 232, 0.82)";
+    message.style.color = LIGHT_UI_THEME.overlayMutedText;
     message.style.lineHeight = "1.5";
 
     const dailyInfo = document.createElement("p");
     dailyInfo.textContent = `Remaining: ${formatRemainingMinutes(state.dailyState.remainingSeconds)}`;
     dailyInfo.style.fontSize = "0.96rem";
-    dailyInfo.style.opacity = "0.78";
+    dailyInfo.style.color = LIGHT_UI_THEME.overlaySubtleText;
     dailyInfo.style.margin = "0";
     dailyInfo.style.letterSpacing = "0.02em";
 
@@ -1911,7 +1935,7 @@
     const hint = document.createElement("p");
     hint.textContent = "Purchased minutes unlock immediately once the daily cap is reached.";
     hint.style.fontSize = "0.9rem";
-    hint.style.opacity = "0.7";
+    hint.style.color = LIGHT_UI_THEME.overlaySubtleText;
     hint.style.margin = "0";
 
     wrapper.appendChild(button);
@@ -1935,12 +1959,11 @@
     overlay.style.position = "fixed";
     overlay.style.inset = "0";
     overlay.style.zIndex = "2147483647";
-    overlay.style.background =
-      "radial-gradient(circle at top, rgba(78, 63, 26, 0.25), rgba(6, 6, 7, 0.96) 54%), #050506";
+    overlay.style.background = LIGHT_UI_THEME.overlayBackdrop;
     overlay.style.display = "flex";
     overlay.style.alignItems = "center";
     overlay.style.justifyContent = "center";
-    overlay.style.color = "#fff9ef";
+    overlay.style.color = LIGHT_UI_THEME.overlayText;
     overlay.style.fontFamily = "\"Avenir Next\", \"Trebuchet MS\", sans-serif";
     overlay.style.textAlign = "center";
     overlay.style.padding = "1.5rem";
@@ -1957,9 +1980,9 @@
     card.style.gap = "1rem";
     card.style.padding = "clamp(1.6rem, 4vw, 2.6rem)";
     card.style.borderRadius = "32px";
-    card.style.background = "linear-gradient(180deg, rgba(28, 25, 21, 0.96), rgba(15, 14, 13, 0.99))";
-    card.style.border = "1px solid rgba(255, 247, 232, 0.08)";
-    card.style.boxShadow = "0 30px 90px rgba(0, 0, 0, 0.5)";
+    card.style.background = LIGHT_UI_THEME.cardBackground;
+    card.style.border = LIGHT_UI_THEME.cardBorder;
+    card.style.boxShadow = LIGHT_UI_THEME.cardShadow;
     card.style.backdropFilter = "blur(18px)";
     return card;
   }
@@ -1975,7 +1998,7 @@
     image.style.width = "min(11rem, 34vw)";
     image.style.height = "auto";
     image.style.objectFit = "contain";
-    image.style.filter = "drop-shadow(0 18px 30px rgba(0, 0, 0, 0.35))";
+    image.style.filter = LIGHT_UI_THEME.imageShadow;
     return image;
   }
 
@@ -1991,7 +2014,7 @@
     balance.style.fontSize = "0.82rem";
     balance.style.letterSpacing = "0.16em";
     balance.style.fontWeight = "700";
-    balance.style.color = "#f0c56a";
+    balance.style.color = LIGHT_UI_THEME.balance;
     return balance;
   }
 
@@ -2196,13 +2219,13 @@
         element.style.color = "#f6c46f";
         break;
       case "pending":
-        element.style.color = "var(--yt-spec-text-secondary, #aaaaaa)";
+        element.style.color = LIGHT_UI_THEME.panelMutedText;
         break;
       case "ok":
         element.style.color = "#8dd1a7";
         break;
       default:
-        element.style.color = "var(--yt-spec-text-primary, #f1f1f1)";
+        element.style.color = LIGHT_UI_THEME.panelText;
         break;
     }
   }
@@ -2235,13 +2258,13 @@
     label.style.fontSize = "11px";
     label.style.letterSpacing = "0.08em";
     label.style.textTransform = "uppercase";
-    label.style.color = "var(--yt-spec-text-secondary, #aaaaaa)";
+    label.style.color = LIGHT_UI_THEME.panelMutedText;
 
     const value = document.createElement("div");
     value.dataset.key = key;
     value.style.fontSize = "13px";
     value.style.lineHeight = "1.35";
-    value.style.color = "var(--yt-spec-text-primary, #f1f1f1)";
+    value.style.color = LIGHT_UI_THEME.panelText;
     value.style.wordBreak = "break-word";
 
     row.appendChild(label);
@@ -2258,11 +2281,11 @@
     panel.style.margin = "12px";
     panel.style.padding = "14px";
     panel.style.borderRadius = "18px";
-    panel.style.background =
-      "linear-gradient(180deg, rgba(35, 29, 20, 0.96), rgba(18, 17, 15, 0.98))";
-    panel.style.border = "1px solid rgba(240, 197, 106, 0.18)";
-    panel.style.boxShadow = "0 16px 40px rgba(0, 0, 0, 0.18)";
+    panel.style.background = LIGHT_UI_THEME.panelBackground;
+    panel.style.border = LIGHT_UI_THEME.panelBorder;
+    panel.style.boxShadow = LIGHT_UI_THEME.panelShadow;
     panel.style.boxSizing = "border-box";
+    panel.style.color = LIGHT_UI_THEME.panelText;
 
     const accent = document.createElement("div");
     accent.style.width = "100%";
@@ -2285,12 +2308,12 @@
     eyebrow.textContent = "TuJo Point";
     eyebrow.style.fontSize = "14px";
     eyebrow.style.fontWeight = "700";
-    eyebrow.style.color = "#fff5dc";
+    eyebrow.style.color = LIGHT_UI_THEME.panelText;
 
     const caption = document.createElement("div");
     caption.textContent = "Live screen-time diagnostics";
     caption.style.fontSize = "12px";
-    caption.style.color = "rgba(255, 245, 220, 0.68)";
+    caption.style.color = LIGHT_UI_THEME.panelMutedText;
 
     titleWrap.appendChild(eyebrow);
     titleWrap.appendChild(caption);
@@ -2299,8 +2322,9 @@
     pill.dataset.role = "status-pill";
     pill.style.padding = "5px 9px";
     pill.style.borderRadius = "999px";
-    pill.style.border = "1px solid rgba(255, 255, 255, 0.08)";
-    pill.style.background = "rgba(255, 255, 255, 0.06)";
+    pill.style.border = LIGHT_UI_THEME.pillBorder;
+    pill.style.background = LIGHT_UI_THEME.pillBackground;
+    pill.style.color = LIGHT_UI_THEME.panelText;
     pill.style.fontSize = "11px";
     pill.style.fontWeight = "700";
     pill.style.letterSpacing = "0.08em";
@@ -2320,11 +2344,11 @@
     const button = document.createElement("button");
     button.type = "button";
     button.dataset.role = "timer-toggle";
-    button.style.border = "1px solid rgba(240, 197, 106, 0.22)";
+    button.style.border = LIGHT_UI_THEME.buttonBorder;
     button.style.borderRadius = "999px";
     button.style.padding = "10px 12px";
-    button.style.background = "rgba(255, 255, 255, 0.04)";
-    button.style.color = "#fff5dc";
+    button.style.background = LIGHT_UI_THEME.buttonBackground;
+    button.style.color = LIGHT_UI_THEME.panelText;
     button.style.fontSize = "12px";
     button.style.fontWeight = "600";
     button.style.cursor = "pointer";
@@ -2439,8 +2463,10 @@
     timer.style.bottom = "80px";
     timer.style.left = "20px";
     timer.style.zIndex = "2147483646";
-    timer.style.background = "rgba(0, 0, 0, 0.75)";
-    timer.style.color = "#FFFFFF";
+    timer.style.background = LIGHT_UI_THEME.timerBackground;
+    timer.style.color = LIGHT_UI_THEME.panelText;
+    timer.style.border = LIGHT_UI_THEME.timerBorder;
+    timer.style.boxShadow = LIGHT_UI_THEME.timerShadow;
     timer.style.padding = "8px 12px";
     timer.style.borderRadius = "4px";
     timer.style.fontFamily = "Roboto, Arial, sans-serif";

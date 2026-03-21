@@ -7,9 +7,9 @@ final class MeowPlayer {
     private var activeSound: NSSound?
     private var lastPlayedIndex: Int?
 
-    init(bundle: Bundle = .module) {
+    init() {
         self.meowURLs = (1...5).compactMap { index in
-            bundle.url(forResource: "\(index)", withExtension: "mp3", subdirectory: "meow")
+            AppResources.url(forResource: "\(index)", withExtension: "mp3", subdirectory: "meow")
         }
     }
 

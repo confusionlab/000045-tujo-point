@@ -8,6 +8,7 @@ const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..")
 const distDir = path.join(rootDir, "dist");
 const geometryPackageName = "TuJoPoint Geometry Dash";
 const extensionPackageName = "TuJoPoint YouTube Extension";
+const geometryResourceBundleName = "tutu-screentime_TutuScreenTimeCore.bundle";
 
 const env = {
   ...process.env,
@@ -72,6 +73,19 @@ async function packageGeometryDash(binaryPath) {
 
   await cp(binaryPath, path.join(packageDir, "tutu-screentime"));
   await chmod(path.join(packageDir, "tutu-screentime"), 0o755);
+
+  const resourceBundlePath = path.join(
+    path.dirname(binaryPath),
+    geometryResourceBundleName,
+  );
+  if (!existsSync(resourceBundlePath)) {
+    throw new Error(`Expected resource bundle at ${resourceBundlePath}`);
+  }
+  await cp(
+    resourceBundlePath,
+    path.join(packageDir, geometryResourceBundleName),
+    { recursive: true },
+  );
 
   await writeFile(
     path.join(packageDir, "config.json"),
@@ -271,6 +285,8 @@ APP_SUPPORT_DIR="$HOME/Library/Application Support/TutuScreenTime"
 BIN_DIR="$APP_SUPPORT_DIR/bin"
 LOG_DIR="$APP_SUPPORT_DIR/logs"
 INSTALLED_BIN="$BIN_DIR/tutu-screentime"
+RESOURCE_BUNDLE_NAME="${geometryResourceBundleName}"
+INSTALLED_RESOURCE_BUNDLE="$BIN_DIR/$RESOURCE_BUNDLE_NAME"
 
 CONFIG_DIR="$HOME/Library/Application Support/TuJoPoint"
 CONFIG_PATH="$CONFIG_DIR/config.json"
@@ -283,6 +299,8 @@ mkdir -p "$BIN_DIR" "$LOG_DIR" "$CONFIG_DIR" "$LAUNCH_AGENTS_DIR"
 
 cp "$SCRIPT_DIR/tutu-screentime" "$INSTALLED_BIN"
 chmod +x "$INSTALLED_BIN"
+rm -rf "$INSTALLED_RESOURCE_BUNDLE"
+cp -R "$SCRIPT_DIR/$RESOURCE_BUNDLE_NAME" "$INSTALLED_RESOURCE_BUNDLE"
 cp "$SCRIPT_DIR/config.json" "$CONFIG_PATH"
 
 cat >"$PLIST_PATH" <<PLIST
@@ -327,6 +345,7 @@ set -euo pipefail
 
 APP_SUPPORT_DIR="$HOME/Library/Application Support/TutuScreenTime"
 BIN_PATH="$APP_SUPPORT_DIR/bin/tutu-screentime"
+RESOURCE_BUNDLE_PATH="$APP_SUPPORT_DIR/bin/${geometryResourceBundleName}"
 LOG_DIR="$APP_SUPPORT_DIR/logs"
 
 LAUNCH_AGENTS_DIR="$HOME/Library/LaunchAgents"
@@ -338,6 +357,7 @@ launchctl bootout "gui/$UID" "$PLIST_PATH" >/dev/null 2>&1 || true
 
 rm -f "$PLIST_PATH"
 rm -f "$BIN_PATH"
+rm -rf "$RESOURCE_BUNDLE_PATH"
 
 if [ -d "$LOG_DIR" ]; then
   rm -f "$LOG_DIR/stdout.log" "$LOG_DIR/stderr.log"

@@ -526,7 +526,7 @@ export function ParentPage({ view }: { view: ParentView }) {
                           onArchive={() =>
                             wrapAction(
                               () => archivePointType({ id: pointType._id }),
-                              "Point type archived.",
+                              "Point type deleted.",
                             )
                           }
                           onEdit={() => openEditModal({ tab: "pointTypes", id: pointType._id })}
@@ -576,7 +576,7 @@ export function ParentPage({ view }: { view: ParentView }) {
                         <AdminCardMenu
                           label={quest.name}
                           onArchive={() =>
-                            wrapAction(() => archiveQuest({ id: quest._id }), "Quest archived.")
+                            wrapAction(() => archiveQuest({ id: quest._id }), "Quest deleted.")
                           }
                           onEdit={() => openEditModal({ tab: "quests", id: quest._id })}
                         />
@@ -634,7 +634,7 @@ export function ParentPage({ view }: { view: ParentView }) {
                           onArchive={() =>
                             wrapAction(
                               () => archiveTicket({ id: ticket._id }),
-                              "Ticket archived.",
+                              "Ticket deleted.",
                             )
                           }
                           onEdit={() => openEditModal({ tab: "tickets", id: ticket._id })}
@@ -998,7 +998,7 @@ function AdminCardMenu({
               onArchive();
             }}
           >
-            Archive
+            Delete
           </DropdownMenuItem>
         ) : null}
       </DropdownMenuContent>

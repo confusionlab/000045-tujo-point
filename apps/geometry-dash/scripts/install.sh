@@ -8,6 +8,9 @@ APP_SUPPORT_DIR="$HOME/Library/Application Support/TutuScreenTime"
 BIN_DIR="$APP_SUPPORT_DIR/bin"
 LOG_DIR="$APP_SUPPORT_DIR/logs"
 INSTALLED_BIN="$BIN_DIR/tutu-screentime"
+RESOURCE_BUNDLE_NAME="tutu-screentime_TutuScreenTimeCore.bundle"
+BUILT_RESOURCE_BUNDLE="$ROOT_DIR/.build/release/$RESOURCE_BUNDLE_NAME"
+INSTALLED_RESOURCE_BUNDLE="$BIN_DIR/$RESOURCE_BUNDLE_NAME"
 
 LAUNCH_AGENTS_DIR="$HOME/Library/LaunchAgents"
 PLIST_PATH="$LAUNCH_AGENTS_DIR/com.tutu.screentime.agent.plist"
@@ -22,6 +25,10 @@ swift build -c release --product tutu-screentime
 echo "Installing binary to $INSTALLED_BIN"
 cp "$ROOT_DIR/.build/release/tutu-screentime" "$INSTALLED_BIN"
 chmod +x "$INSTALLED_BIN"
+
+echo "Installing resources to $INSTALLED_RESOURCE_BUNDLE"
+rm -rf "$INSTALLED_RESOURCE_BUNDLE"
+cp -R "$BUILT_RESOURCE_BUNDLE" "$INSTALLED_RESOURCE_BUNDLE"
 
 echo "Writing LaunchAgent plist..."
 cat >"$PLIST_PATH" <<PLIST
