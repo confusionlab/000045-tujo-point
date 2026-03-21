@@ -1,4 +1,4 @@
-import type { CSSProperties } from "react";
+import { useEffect, useMemo, useState, type CSSProperties } from "react";
 import { createButtonThemeStyle } from "@/lib/buttonTheme";
 
 const ITEM_TINT_COLORS = [
@@ -24,13 +24,20 @@ type ItemTintThemeConfig = {
 type ItemCardStyle = CSSProperties & {
   "--item-card-border": string;
   "--item-card-face": string;
+  "--item-card-texture-image"?: string;
+  "--item-card-texture-mode"?: string;
+  "--item-card-texture-opacity"?: string;
   "--item-card-wash": string;
 };
 
 type ItemButtonStyle = CSSProperties & {
   "--button-base": string;
+  "--button-base-texture-image"?: string;
+  "--button-base-texture-mode"?: string;
   "--button-border": string;
   "--button-face": string;
+  "--button-face-texture-image"?: string;
+  "--button-face-texture-mode"?: string;
   "--button-highlight": string;
   "--button-shadow-ambient": string;
   "--button-spinner-track": string;
@@ -134,6 +141,91 @@ export function getItemTintTheme(
   };
 }
 
+export function useItemTintTheme(
+  tintColor: string | null | undefined,
+  fallbackSeed: string,
+): ItemTintTheme {
+  const theme = useMemo(() => getItemTintTheme(tintColor, fallbackSeed), [tintColor, fallbackSeed]);
+  const [dynamicTextures, setDynamicTextures] = useState<{
+    buttonBase?: string;
+    buttonFace?: string;
+    cardFace?: string;
+  }>({});
+
+  const cardFace = theme.cardStyle["--item-card-face"];
+  const buttonBase = theme.buttonStyle["--button-base"];
+  const buttonFace = theme.buttonStyle["--button-face"];
+
+  useEffect(() => {
+    if (!shouldUseDynamicPaperTextures()) {
+      setDynamicTextures({});
+      return;
+    }
+
+    let cancelled = false;
+
+    Promise.all([
+      resolveTintedPaperTextureCssValue(cardFace),
+      resolveTintedPaperTextureCssValue(buttonBase),
+      resolveTintedPaperTextureCssValue(buttonFace),
+    ])
+      .then(([resolvedCardFace, resolvedButtonBase, resolvedButtonFace]) => {
+        if (cancelled) {
+          return;
+        }
+
+        setDynamicTextures({
+          buttonBase: resolvedButtonBase,
+          buttonFace: resolvedButtonFace,
+          cardFace: resolvedCardFace,
+        });
+      })
+      .catch(() => {
+        if (cancelled) {
+          return;
+        }
+
+        setDynamicTextures({});
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [buttonBase, buttonFace, cardFace]);
+
+  return useMemo(
+    () => ({
+      ...theme,
+      buttonStyle: {
+        ...theme.buttonStyle,
+        ...(dynamicTextures.buttonBase
+          ? {
+              "--button-base-texture-image": dynamicTextures.buttonBase,
+              "--button-base-texture-mode": "normal",
+            }
+          : null),
+        ...(dynamicTextures.buttonFace
+          ? {
+              "--button-face-texture-image": dynamicTextures.buttonFace,
+              "--button-face-texture-mode": "normal",
+            }
+          : null),
+      },
+      cardStyle: {
+        ...theme.cardStyle,
+        ...(dynamicTextures.cardFace
+          ? {
+              "--item-card-texture-image": dynamicTextures.cardFace,
+              "--item-card-texture-mode": "normal",
+              "--item-card-texture-opacity": "1",
+            }
+          : null),
+      },
+    }),
+    [dynamicTextures.buttonBase, dynamicTextures.buttonFace, dynamicTextures.cardFace, theme],
+  );
+}
+
 export function getHistoryEventTheme(deltaPoints: number): HistoryEventTheme {
   const config = deltaPoints >= 0
     ? HISTORY_EVENT_THEME_CONFIG.earn
@@ -161,4 +253,117 @@ function stablePaletteOffset(seed: string) {
   }
 
   return Math.abs(hash);
+}
+
+const tintedPaperTextureCache = new Map<string, string>();
+let basePaperTexturePromise: Promise<ImageData> | null = null;
+
+function shouldUseDynamicPaperTextures() {
+  if (typeof document === "undefined") {
+    return false;
+  }
+
+  const root = document.documentElement;
+
+  return root.dataset.platform === "ios" && root.dataset.displayMode === "standalone";
+}
+
+async function resolveTintedPaperTextureCssValue(color: string) {
+  const normalizedColor = color.trim().toLowerCase();
+  const cachedTexture = tintedPaperTextureCache.get(normalizedColor);
+
+  if (cachedTexture) {
+    return cachedTexture;
+  }
+
+  const baseTexture = await loadBasePaperTexture();
+  const tint = hexToRgb(normalizedColor);
+  const canvas = document.createElement("canvas");
+
+  canvas.width = baseTexture.width;
+  canvas.height = baseTexture.height;
+
+  const context = canvas.getContext("2d");
+
+  if (!context) {
+    throw new Error("Canvas 2D context unavailable");
+  }
+
+  const tintedTexture = context.createImageData(baseTexture.width, baseTexture.height);
+  const sourcePixels = baseTexture.data;
+  const targetPixels = tintedTexture.data;
+
+  for (let index = 0; index < sourcePixels.length; index += 4) {
+    const luminance =
+      (0.2126 * sourcePixels[index] +
+        0.7152 * sourcePixels[index + 1] +
+        0.0722 * sourcePixels[index + 2]) /
+      255;
+
+    targetPixels[index] = Math.round(tint.r * luminance);
+    targetPixels[index + 1] = Math.round(tint.g * luminance);
+    targetPixels[index + 2] = Math.round(tint.b * luminance);
+    targetPixels[index + 3] = sourcePixels[index + 3];
+  }
+
+  context.putImageData(tintedTexture, 0, 0);
+
+  const blob = await new Promise<Blob | null>((resolve) => {
+    canvas.toBlob(resolve, "image/webp", 0.86);
+  });
+  const cssValue = blob
+    ? `url("${URL.createObjectURL(blob)}")`
+    : `url("${canvas.toDataURL("image/webp", 0.86)}")`;
+  tintedPaperTextureCache.set(normalizedColor, cssValue);
+
+  return cssValue;
+}
+
+function loadBasePaperTexture() {
+  if (basePaperTexturePromise) {
+    return basePaperTexturePromise;
+  }
+
+  basePaperTexturePromise = new Promise((resolve, reject) => {
+    if (typeof document === "undefined") {
+      reject(new Error("Document unavailable"));
+      return;
+    }
+
+    const image = new Image();
+
+    image.decoding = "async";
+    image.onload = () => {
+      const canvas = document.createElement("canvas");
+
+      canvas.width = image.naturalWidth;
+      canvas.height = image.naturalHeight;
+
+      const context = canvas.getContext("2d");
+
+      if (!context) {
+        reject(new Error("Canvas 2D context unavailable"));
+        return;
+      }
+
+      context.drawImage(image, 0, 0);
+      resolve(context.getImageData(0, 0, canvas.width, canvas.height));
+    };
+    image.onerror = () => {
+      reject(new Error("Failed to load paper texture"));
+    };
+    image.src = "/paper.webp";
+  });
+
+  return basePaperTexturePromise;
+}
+
+function hexToRgb(hex: string) {
+  const normalized = hex.replace("#", "");
+
+  return {
+    r: Number.parseInt(normalized.slice(0, 2), 16),
+    g: Number.parseInt(normalized.slice(2, 4), 16),
+    b: Number.parseInt(normalized.slice(4, 6), 16),
+  };
 }
