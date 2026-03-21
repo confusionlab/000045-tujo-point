@@ -534,9 +534,11 @@ export function ParentPage({ view }: { view: ParentView }) {
 
   async function submitOneTimeQuestRequestWithValues({
     name,
+    pointTypeId,
     rewardPoints,
   }: {
     name: string;
+    pointTypeId: string;
     rewardPoints: number;
   }) {
     const normalizedName = normalizeQuickAddName(name);
@@ -550,7 +552,7 @@ export function ParentPage({ view }: { view: ParentView }) {
       return false;
     }
 
-    if (!defaultPointTypeId) {
+    if (!pointTypeId) {
       setFlash({
         tone: "error",
         message: "Add a point type first, then you can create a one-time quest.",
@@ -563,7 +565,7 @@ export function ParentPage({ view }: { view: ParentView }) {
       () =>
         completeOneTimeQuestDirectly({
           name,
-          pointTypeId: defaultPointTypeId,
+          pointTypeId: pointTypeId as Id<"pointTypes">,
           rewardPoints,
         }),
       "One-time quest submitted.",
@@ -598,6 +600,7 @@ export function ParentPage({ view }: { view: ParentView }) {
 
     const didSucceed = await submitOneTimeQuestRequestWithValues({
       name: readString(formData, "name"),
+      pointTypeId: readString(formData, "pointTypeId"),
       rewardPoints: readNumber(formData, "rewardPoints"),
     });
 
@@ -922,7 +925,7 @@ export function ParentPage({ view }: { view: ParentView }) {
                   </div>
                   <button
                     aria-label={`Edit ${policy.displayName}`}
-                    className="inline-flex shrink-0 items-center justify-center text-[var(--muted)] transition hover:text-[var(--ink)]"
+                    className="ui-hover-text inline-flex shrink-0 items-center justify-center text-[var(--muted)]"
                     onClick={() => openEditModal({ tab: "screen", id: policy._id })}
                     type="button"
                   >
@@ -1256,7 +1259,7 @@ function AdminCardMenu({
       <DropdownMenuTrigger asChild>
         <button
           aria-label={`Open actions for ${label}`}
-          className="inline-flex shrink-0 items-center justify-center text-[var(--muted)] transition hover:text-[var(--ink)]"
+          className="ui-hover-text inline-flex shrink-0 items-center justify-center text-[var(--muted)]"
           onClick={stopMenuEvent}
           onPointerDown={stopMenuEvent}
           type="button"
@@ -1520,8 +1523,10 @@ function ParentRequestComposerModal({
       {isOneTimeQuestExpanded ? (
         <OneTimeQuestDetailsModal
           defaultName={trimmedQuestSearch || undefined}
+          defaultPointTypeId={pointTypeOptions[0]?.value}
           onClose={onCloseOneTimeQuest}
           onSubmit={onSubmitOneTimeQuest}
+          pointTypeOptions={pointTypeOptions}
           requestBusyKey={requestBusyKey}
         />
       ) : null}
@@ -1535,13 +1540,17 @@ function normalizeQuickAddName(name: string) {
 
 function OneTimeQuestDetailsModal({
   defaultName,
+  defaultPointTypeId,
   onClose,
   onSubmit,
+  pointTypeOptions,
   requestBusyKey,
 }: {
   defaultName?: string;
+  defaultPointTypeId?: string;
   onClose: () => void;
   onSubmit: (event: FormEvent<HTMLFormElement>) => Promise<void>;
+  pointTypeOptions: FormSelectOption[];
   requestBusyKey: string | null;
 }) {
   return (
@@ -1555,7 +1564,7 @@ function OneTimeQuestDetailsModal({
           <DialogTitle>One-Time Quest</DialogTitle>
         </DialogHeader>
 
-        <form className="grid grid-cols-2 gap-4 md:grid-cols-3" onSubmit={onSubmit}>
+        <form className="grid grid-cols-2 gap-4 md:grid-cols-4" onSubmit={onSubmit}>
           <AdminInputField
             autoFocus
             className="col-span-2 md:col-span-2"
@@ -1566,6 +1575,14 @@ function OneTimeQuestDetailsModal({
             placeholder="Cleaned up the playroom"
             required
           />
+          <AdminSelectField
+            className="col-span-2 md:col-span-1"
+            defaultValue={defaultPointTypeId}
+            label="Point Type"
+            name="pointTypeId"
+            options={pointTypeOptions}
+            placeholder="Add a point type first"
+          />
           <AdminInputField
             defaultValue={DEFAULT_ONE_TIME_QUEST_REWARD}
             label="Reward"
@@ -1574,7 +1591,7 @@ function OneTimeQuestDetailsModal({
             required
             type="number"
           />
-          <div className="col-span-2 flex gap-3 md:col-span-3 md:justify-end">
+          <div className="col-span-2 flex gap-3 md:col-span-4 md:justify-end">
             <Button color="paper" onClick={onClose} type="button">
               Cancel
             </Button>

@@ -177,10 +177,6 @@ textarea {
   opacity: 0;
 }
 
-.ui-button:hover:not(:disabled) .ui-button__surface {
-  transform: translateY(2px);
-}
-
 .ui-button:active:not(:disabled) .ui-button__surface {
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22);
   transform: translateY(var(--button-lift));
@@ -203,6 +199,10 @@ textarea {
   cursor: not-allowed;
   filter: none;
   opacity: 0.72;
+}
+
+.ui-hover-text {
+  transition: color 150ms ease;
 }
 
 .ui-button[data-size="sm"] {
@@ -397,6 +397,7 @@ html[data-platform="ios"][data-display-mode="standalone"] .item-tint-card::after
   background-image: var(--paper-texture);
   background-repeat: repeat;
   background-size: 220px 220px;
+  mix-blend-mode: multiply;
   pointer-events: none;
 }
 
@@ -593,14 +594,30 @@ html[data-platform="ios"][data-display-mode="standalone"] .item-tint-card > * {
   user-select: none;
 }
 
-.peekaboo-cat:hover .peekaboo-cat__art,
 .peekaboo-cat:focus-visible .peekaboo-cat__art {
   filter: drop-shadow(0 22px 32px rgba(75, 61, 52, 0.36));
 }
 
-.peekaboo-cat:hover .peekaboo-cat__image,
 .peekaboo-cat:focus-visible .peekaboo-cat__image {
   animation: peekaboo-cat-jiggle 900ms ease-in-out infinite;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .ui-button:hover:not(:disabled) .ui-button__surface {
+    transform: translateY(2px);
+  }
+
+  .ui-hover-text:hover {
+    color: var(--ink);
+  }
+
+  .peekaboo-cat:hover .peekaboo-cat__art {
+    filter: drop-shadow(0 22px 32px rgba(75, 61, 52, 0.36));
+  }
+
+  .peekaboo-cat:hover .peekaboo-cat__image {
+    animation: peekaboo-cat-jiggle 900ms ease-in-out infinite;
+  }
 }
 
 @keyframes peekaboo-cat-enter-left {
