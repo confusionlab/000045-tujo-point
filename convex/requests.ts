@@ -39,6 +39,25 @@ export const submitQuest = mutation({
   },
 });
 
+export const cancel = mutation({
+  args: {
+    requestId: v.id("questRequests"),
+  },
+  handler: async (ctx, args) => {
+    const request = await ctx.db.get(args.requestId);
+    if (!request || request.status !== "pending") {
+      throw new Error("request_not_pending");
+    }
+
+    await ctx.db.patch(request._id, {
+      status: "rejected",
+      resolvedAt: Date.now(),
+    });
+
+    return { ok: true };
+  },
+});
+
 export const approve = mutation({
   args: {
     requestId: v.id("questRequests"),

@@ -26,10 +26,10 @@ export const child = query({
     const activePointTypes = sortByOrder(pointTypes.filter((item) => item.isActive));
     const activeQuests = sortByOrder(quests.filter((item) => item.isActive));
     const activeTickets = sortByOrder(tickets.filter((item) => item.isActive));
-    const pendingQuestIds = new Set(
+    const pendingRequestsByQuestId = new Map(
       requests
         .filter((item) => item.status === "pending")
-        .map((item) => item.questId),
+        .map((item) => [item.questId, item] as const),
     );
 
     const balances = buildBalanceMap(history);
@@ -70,7 +70,8 @@ export const child = query({
           .filter((quest) => quest.pointTypeId === pointType._id)
           .map((quest) => ({
             ...quest,
-            hasPendingRequest: pendingQuestIds.has(quest._id),
+            hasPendingRequest: pendingRequestsByQuestId.has(quest._id),
+            pendingRequestId: pendingRequestsByQuestId.get(quest._id)?._id ?? null,
           })),
       })),
       ticketGroups: activePointTypes.map((pointType) => ({

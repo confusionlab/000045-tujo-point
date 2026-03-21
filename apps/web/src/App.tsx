@@ -2,7 +2,7 @@ import { useMutation } from "convex/react";
 import { useEffect, useRef, useState } from "react";
 import { Navigate, Route, Routes } from "react-router-dom";
 import { api } from "@convex/_generated/api";
-import { FlashBanner, MascotMark } from "@/components/ui";
+import { Card, FlashBanner, MascotMark } from "@/components/ui";
 import { ChildPage } from "@/routes/ChildPage";
 import { ParentPage } from "@/routes/ParentPage";
 
@@ -51,7 +51,7 @@ function BootstrappedRoutes() {
 function SetupScreen() {
   return (
     <main className="mx-auto flex min-h-screen max-w-4xl items-center justify-center px-4 py-12">
-      <div className="panel paper-panel w-full max-w-2xl p-8">
+      <Card className="w-full max-w-2xl" padding="lg" tone="paper">
         <div className="mb-6 flex items-center gap-5">
           <MascotMark />
           <div>
@@ -71,7 +71,7 @@ function SetupScreen() {
         <pre className="mt-6 rounded-[2rem] bg-[var(--ink)]/95 p-5 text-sm text-white">
           <code>VITE_CONVEX_URL=https://your-project.convex.cloud</code>
         </pre>
-      </div>
+      </Card>
     </main>
   );
 }

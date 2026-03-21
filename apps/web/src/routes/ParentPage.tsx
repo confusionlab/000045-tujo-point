@@ -2,7 +2,7 @@ import { useMutation, useQuery } from "convex/react";
 import { useState, type FormEvent, type ReactNode } from "react";
 import { api } from "@convex/_generated/api";
 import type { Id } from "@convex/_generated/dataModel";
-import { Button, EmptyState, FlashBanner, LoadingPanel, SectionTabs, ShellFrame } from "@/components/ui";
+import { Button, Card, EmptyState, FlashBanner, LoadingPanel, SectionTabs, ShellFrame } from "@/components/ui";
 import { formatActiveTime, formatDelta, formatRemainingTime, formatTimestamp, screenTargetLabel } from "@/lib/formatters";
 
 type ParentTab =
@@ -152,9 +152,11 @@ export function ParentPage() {
             data.requests
               .filter((request) => request.status === "pending")
               .map((request) => (
-                <div
+                <Card
                   key={request._id}
-                  className="paper-panel flex flex-col gap-4 rounded-[2rem] p-5 lg:flex-row lg:items-center lg:justify-between"
+                  className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between"
+                  padding="md"
+                  tone="paper"
                 >
                   <div>
                     <p className="font-display text-3xl text-[var(--ink)]">
@@ -190,7 +192,7 @@ export function ParentPage() {
                       Reject
                     </Button>
                   </div>
-                </div>
+                </Card>
               ))
           ) : (
             <EmptyState
@@ -592,18 +594,18 @@ export function ParentPage() {
                     <span>Active</span>
                     <input className="mt-4 size-5" defaultChecked={policy.isActive} name="isActive" type="checkbox" />
                   </label>
-                  <div className="rounded-[1.5rem] bg-[var(--cream)] px-4 py-4 text-sm text-[var(--muted)]">
+                  <Card className="px-4 py-4 text-sm text-[var(--muted)]" tone="cream">
                     18m play / 2m rest stays fixed in v1.
-                  </div>
-                  <div className="rounded-[1.5rem] bg-[var(--cream)] px-4 py-4 text-sm text-[var(--muted)]">
+                  </Card>
+                  <Card className="px-4 py-4 text-sm text-[var(--muted)]" tone="cream">
                     Remaining today: {formatRemainingTime(policy.remainingSeconds)}
-                  </div>
-                  <div className="rounded-[1.5rem] bg-[var(--cream)] px-4 py-4 text-sm text-[var(--muted)]">
+                  </Card>
+                  <Card className="px-4 py-4 text-sm text-[var(--muted)]" tone="cream">
                     Used today: {formatActiveTime(policy.activeUsedSeconds)}
-                  </div>
-                  <div className="rounded-[1.5rem] bg-[var(--cream)] px-4 py-4 text-sm text-[var(--muted)]">
+                  </Card>
+                  <Card className="px-4 py-4 text-sm text-[var(--muted)]" tone="cream">
                     Granted today: {policy.grantedTodayMinutes ?? 0} minutes
-                  </div>
+                  </Card>
                   <div className="md:col-span-4">
                     <Button type="submit">Save Policy</Button>
                   </div>
@@ -617,9 +619,10 @@ export function ParentPage() {
           <div className="space-y-3">
             {data.recentHistory.length > 0 ? (
               data.recentHistory.map((entry) => (
-                <div
+                <Card
                   key={entry._id}
-                  className="flex flex-col gap-1 rounded-[1.75rem] bg-white/75 px-4 py-4 sm:flex-row sm:items-center sm:justify-between"
+                  className="flex flex-col gap-1 px-4 py-4 sm:flex-row sm:items-center sm:justify-between"
+                  tone="soft"
                 >
                   <div>
                     <p className="font-display text-2xl text-[var(--ink)]">
@@ -632,7 +635,7 @@ export function ParentPage() {
                   <p className="font-display text-3xl text-[var(--ink)]">
                     {formatDelta(entry.deltaPoints)}
                   </p>
-                </div>
+                </Card>
               ))
             ) : (
               <EmptyState
@@ -654,10 +657,10 @@ function AdminFormCard({
   children: ReactNode;
 }) {
   return (
-    <section className="paper-panel rounded-[2rem] p-5">
+    <Card as="section" padding="md" tone="paper">
       <h3 className="font-display text-3xl text-[var(--ink)]">{title}</h3>
       <div className="mt-4">{children}</div>
-    </section>
+    </Card>
   );
 }
 

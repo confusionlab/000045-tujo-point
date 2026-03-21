@@ -6,6 +6,7 @@ export type PointTypeWithBalance = Doc<"pointTypes"> & {
 
 export type QuestWithPending = Doc<"quests"> & {
   hasPendingRequest: boolean;
+  pendingRequestId: Id<"questRequests"> | null;
 };
 
 export type ChildQuestGroup = {

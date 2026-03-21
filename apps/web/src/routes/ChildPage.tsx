@@ -2,8 +2,8 @@ import { useMutation, useQuery } from "convex/react";
 import { useMemo, useState, type ReactNode } from "react";
 import { api } from "@convex/_generated/api";
 import type { Id } from "@convex/_generated/dataModel";
-import { SectionTabs, ShellFrame, Button, FlashBanner, LoadingPanel, EmptyState } from "@/components/ui";
-import { formatDelta, formatTimestamp, screenTargetLabel, themeClasses } from "@/lib/formatters";
+import { SectionTabs, ShellFrame, Button, Card, FlashBanner, LoadingPanel, EmptyState } from "@/components/ui";
+import { formatDelta, formatTimestamp, screenTargetLabel } from "@/lib/formatters";
 
 type ChildSection = "points" | "tickets" | "quests" | "screenTime";
 
@@ -11,6 +11,7 @@ export function ChildPage() {
   const data = useQuery(api.dashboard.child, {});
   const runTicketUse = useMutation(api.tickets.useTicket);
   const runQuestSubmit = useMutation(api.requests.submitQuest);
+  const runQuestCancel = useMutation(api.requests.cancel);
   const [section, setSection] = useState<ChildSection>("points");
   const [flash, setFlash] = useState<{ tone: "success" | "error"; message: string } | null>(null);
   const [busyKey, setBusyKey] = useState<string | null>(null);
@@ -42,19 +43,30 @@ export function ChildPage() {
     }
   }
 
-  async function handleQuestSubmit(questId: Id<"quests">, label: string) {
+  async function handleQuestSubmit(questId: Id<"quests">) {
     setBusyKey(questId);
     try {
       await runQuestSubmit({ questId });
-      setFlash({
-        tone: "success",
-        message: `${label} sent to parent for approval.`,
-      });
     } catch (error) {
       setFlash({
         tone: "error",
         message:
           error instanceof Error ? error.message.replaceAll("_", " ") : "Quest failed.",
+      });
+    } finally {
+      setBusyKey(null);
+    }
+  }
+
+  async function handleQuestCancel(requestId: Id<"questRequests">) {
+    setBusyKey(requestId);
+    try {
+      await runQuestCancel({ requestId });
+    } catch (error) {
+      setFlash({
+        tone: "error",
+        message:
+          error instanceof Error ? error.message.replaceAll("_", " ") : "Cancel failed.",
       });
     } finally {
       setBusyKey(null);
@@ -88,26 +100,29 @@ export function ChildPage() {
         <div className="space-y-6">
           <div className="grid gap-4 md:grid-cols-2">
             {data.pointTypes.map((pointType) => (
-              <div
+              <Card
                 key={pointType._id}
-                className="sand-card sand-card--dark rounded-[2rem] p-5 text-[var(--ink)]"
+                className="text-[var(--ink)]"
+                padding="md"
+                tone="paper"
               >
                 <p className="text-xl font-black uppercase tracking-[0.15em]">
                   {pointType.name}
                 </p>
                 <p className="mt-2 font-display text-6xl">{pointType.balance}</p>
-              </div>
+              </Card>
             ))}
           </div>
 
-          <div className="rounded-[2rem] border border-[var(--line)] bg-white/85 p-5">
+          <Card padding="md" tone="paper">
             <h3 className="font-display text-3xl text-[var(--ink)]">History</h3>
             <div className="mt-4 space-y-3">
               {data.recentHistory.length > 0 ? (
                 data.recentHistory.map((entry) => (
-                  <div
+                  <Card
                     key={entry._id}
-                    className="flex flex-col gap-1 rounded-3xl bg-[var(--cream)] px-4 py-3 sm:flex-row sm:items-center sm:justify-between"
+                    className="flex flex-col gap-1 px-4 py-3 sm:flex-row sm:items-center sm:justify-between"
+                    tone="cream"
                   >
                     <div>
                       <p className="font-bold text-[var(--ink)]">{entry.sourceNameSnapshot}</p>
@@ -118,7 +133,7 @@ export function ChildPage() {
                     <p className="font-display text-3xl text-[var(--ink)]">
                       {formatDelta(entry.deltaPoints)}
                     </p>
-                  </div>
+                  </Card>
                 ))
               ) : (
                 <EmptyState
@@ -127,26 +142,24 @@ export function ChildPage() {
                 />
               )}
             </div>
-          </div>
+          </Card>
         </div>
       ) : null}
 
       {section === "tickets" ? (
-        <div className="-mx-1 overflow-x-auto pb-3">
-          <div className="flex min-w-max gap-4 px-1">
+        <div className="-mx-3 overflow-x-auto px-3 pb-5 pt-2">
+          <div className="flex min-w-max gap-4 py-1">
             {data.ticketGroups.map((group) => (
               <CategoryColumn
-                hint={`Spend from ${group.pointType.balance} points`}
                 key={group.pointType._id}
                 pointTypeName={group.pointType.name}
-                themeKey={group.pointType.themeKey}
               >
                 {group.tickets.length > 0 ? (
                   group.tickets.map((ticket) => {
                     const pointsNeeded = Math.max(ticket.costPoints - group.pointType.balance, 0);
 
                     return (
-                      <article key={ticket._id} className="paper-panel rounded-[2rem] p-5">
+                      <Card as="article" key={ticket._id} padding="md" tone="paper">
                         <div className="flex flex-col gap-4">
                           <div>
                             <p className="font-display text-3xl text-[var(--ink)]">{ticket.name}</p>
@@ -167,16 +180,16 @@ export function ChildPage() {
                               </Button>
                             ) : (
                               <Button
-                                disabled={busyKey === ticket._id}
+                                loading={busyKey === ticket._id}
                                 onClick={() => handleTicketUse(ticket._id, ticket.name)}
                                 size="sm"
                               >
-                                {busyKey === ticket._id ? "Using..." : "Use"}
+                                Use
                               </Button>
                             )}
                           </div>
                         </div>
-                      </article>
+                      </Card>
                     );
                   })
                 ) : (
@@ -192,45 +205,48 @@ export function ChildPage() {
       ) : null}
 
       {section === "quests" ? (
-        <div className="-mx-1 overflow-x-auto pb-3">
-          <div className="flex min-w-max gap-4 px-1">
+        <div className="-mx-3 overflow-x-auto px-3 pb-5 pt-2">
+          <div className="flex min-w-max gap-4 py-1">
             {data.questGroups.map((group) => (
               <CategoryColumn
-                hint="Pending quests stay locked until a parent answers."
                 key={group.pointType._id}
                 pointTypeName={group.pointType.name}
-                themeKey={group.pointType.themeKey}
               >
                 {group.quests.length > 0 ? (
                   group.quests.map((quest) => (
-                    <article key={quest._id} className="paper-panel rounded-[2rem] p-5">
+                    <Card as="article" key={quest._id} padding="md" tone="paper">
                       <div className="flex flex-col gap-4">
                         <div>
                           <p className="font-display text-3xl text-[var(--ink)]">{quest.name}</p>
                           <p className="text-sm font-semibold text-[var(--muted)]">
-                            Earn +{quest.rewardPoints} {group.pointType.name} points
+                            +{quest.rewardPoints}
                           </p>
-                          {quest.hasPendingRequest ? (
-                            <span className="mt-3 inline-flex rounded-full bg-white px-3 py-1 text-xs font-black uppercase tracking-[0.25em] text-[var(--muted)]">
-                              Waiting for parent
-                            </span>
-                          ) : null}
                         </div>
-                        <div className="flex justify-end">
-                          <Button
-                            disabled={quest.hasPendingRequest || busyKey === quest._id}
-                            onClick={() => handleQuestSubmit(quest._id, quest.name)}
-                            size="sm"
-                          >
-                            {busyKey === quest._id
-                              ? "Sending..."
-                              : quest.hasPendingRequest
-                                ? "Pending"
-                                : "Done"}
-                          </Button>
+                        <div className="flex items-center justify-between gap-3">
+                          <p className="text-sm font-semibold text-[var(--muted)]">
+                            {quest.hasPendingRequest ? "waiting for approval" : ""}
+                          </p>
+                          {quest.hasPendingRequest && quest.pendingRequestId ? (
+                            <Button
+                              color="danger"
+                              loading={busyKey === quest.pendingRequestId}
+                              onClick={() => handleQuestCancel(quest.pendingRequestId)}
+                              size="sm"
+                            >
+                              Cancel
+                            </Button>
+                          ) : (
+                            <Button
+                              loading={busyKey === quest._id}
+                              onClick={() => handleQuestSubmit(quest._id)}
+                              size="sm"
+                            >
+                              Done
+                            </Button>
+                          )}
                         </div>
                       </div>
-                    </article>
+                    </Card>
                   ))
                 ) : (
                   <EmptyState
@@ -248,31 +264,26 @@ export function ChildPage() {
         screenSummary.length > 0 ? (
           <div className="space-y-4">
             <div className="text-center">
-              <h2 className="font-display text-4xl text-[var(--ink)]">Screen Time</h2>
+              <h2 className="font-display text-4xl text-[var(--ink)]">Today&apos;s Screen Time</h2>
             </div>
             <div className="grid gap-4 xl:grid-cols-2">
               {screenSummary.map((entry) => (
-                <div
+                <Card
                   key={entry.target}
-                  className="rounded-[2rem] border border-[var(--line)] bg-white/85 p-5"
+                  padding="md"
+                  tone="paper"
                 >
-                  <div className="flex items-start justify-between gap-4">
-                    <h3 className="font-display text-3xl text-[var(--ink)]">
-                      {entry.label}
-                    </h3>
-                    <div className="rounded-full bg-[var(--cream)] px-3 py-2 text-xs font-bold text-[var(--muted)]">
-                      {entry.localDate}
-                    </div>
-                  </div>
-                  <ScreenMetric
-                    label="Today"
-                    value={formatScreenTimeProgress(
+                  <h3 className="font-display text-3xl text-[var(--ink)]">
+                    {entry.label}
+                  </h3>
+                  <p className="mt-5 font-display text-5xl text-[var(--ink)]">
+                    {formatScreenTimeProgress(
                       entry.activeUsedSeconds,
                       entry.baseDailyMinutes,
                       entry.extraGrantedMinutes,
                     )}
-                  />
-                </div>
+                  </p>
+                </Card>
               ))}
             </div>
           </div>
@@ -284,17 +295,6 @@ export function ChildPage() {
         )
       ) : null}
     </ShellFrame>
-  );
-}
-
-function ScreenMetric({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="mt-5 rounded-[1.5rem] bg-[var(--cream)] px-4 py-4">
-      <p className="text-xs font-black uppercase tracking-[0.25em] text-[var(--muted)]">
-        {label}
-      </p>
-      <p className="mt-2 font-display text-3xl text-[var(--ink)]">{value}</p>
-    </div>
   );
 }
 
@@ -310,31 +310,27 @@ function formatScreenTimeProgress(
 
 function CategoryColumn({
   children,
-  hint,
   pointTypeName,
-  themeKey,
 }: {
   children: ReactNode;
-  hint: string;
   pointTypeName: string;
-  themeKey: "amber" | "olive" | "periwinkle" | "rose" | "mocha";
 }) {
   return (
-    <section className="paper-panel flex h-[34rem] w-[22rem] max-w-[calc(100vw-2rem)] shrink-0 flex-col rounded-[2rem] p-4">
+    <Card
+      as="section"
+      className="flex h-[34rem] w-[22rem] max-w-[calc(100vw-2rem)] shrink-0 flex-col"
+      padding="sm"
+      tone="paper"
+    >
       <div className="border-b border-[var(--line)] pb-4">
-        <div className="flex flex-wrap items-center gap-3">
-          <span
-            className={`inline-flex rounded-full bg-gradient-to-br px-4 py-2 text-sm font-black ${themeClasses(themeKey)}`}
-          >
-            {pointTypeName}
-          </span>
-          <span className="text-sm font-semibold text-[var(--muted)]">{hint}</span>
-        </div>
+        <h3 className="font-display text-3xl text-[var(--ink)]">{pointTypeName}</h3>
       </div>
 
-      <div className="mt-4 min-h-0 space-y-4 overflow-y-auto pr-1">
-        {children}
+      <div className="mt-4 min-h-0 overflow-y-auto px-1 py-1">
+        <div className="flex flex-col gap-4 pb-5">
+          {children}
+        </div>
       </div>
-    </section>
+    </Card>
   );
 }

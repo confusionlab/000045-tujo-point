@@ -1,4 +1,4 @@
-import type { ButtonHTMLAttributes, ReactNode } from "react";
+import type { ButtonHTMLAttributes, HTMLAttributes, ReactNode } from "react";
 
 function cn(...parts: Array<string | false | null | undefined>) {
   return parts.filter(Boolean).join(" ");
@@ -6,11 +6,23 @@ function cn(...parts: Array<string | false | null | undefined>) {
 
 type ButtonColor = "gold" | "paper" | "ink" | "danger";
 type ButtonSize = "sm" | "lg";
+type CardTone = "panel" | "paper" | "sandDark" | "cream" | "soft";
+type CardPadding = "none" | "sm" | "md" | "lg";
+type CardElement = "article" | "div" | "section";
 
 type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
   color?: ButtonColor;
+  loading?: boolean;
   pressed?: boolean;
   size?: ButtonSize;
+};
+
+type CardProps = HTMLAttributes<HTMLElement> & {
+  as?: CardElement;
+  children: ReactNode;
+  className?: string;
+  padding?: CardPadding;
+  tone?: CardTone;
 };
 
 export function MascotMark() {
@@ -41,6 +53,42 @@ export function ShellFrame({
   );
 }
 
+export function Card({
+  as: Component = "div",
+  children,
+  className,
+  padding = "none",
+  tone = "paper",
+  ...props
+}: CardProps) {
+  const toneClass =
+    tone === "panel"
+      ? "ui-card--panel"
+      : tone === "paper"
+        ? "ui-card--paper"
+        : tone === "sandDark"
+          ? "ui-card--sand-dark"
+          : tone === "cream"
+            ? "ui-card--cream"
+            : "ui-card--soft";
+
+  return (
+    <Component
+      className={cn(
+        "ui-card",
+        toneClass,
+        padding === "sm" && "p-4",
+        padding === "md" && "p-5",
+        padding === "lg" && "p-8",
+        className,
+      )}
+      {...props}
+    >
+      {children}
+    </Component>
+  );
+}
+
 export function Panel({
   title,
   subtitle,
@@ -53,11 +101,10 @@ export function Panel({
   accent?: "plain" | "paper";
 }) {
   return (
-    <section
-      className={cn(
-        "panel p-5 sm:p-6",
-        accent === "paper" && "paper-panel",
-      )}
+    <Card
+      as="section"
+      className="p-5 sm:p-6"
+      tone={accent === "paper" ? "paper" : "panel"}
     >
       {title || subtitle ? (
         <div className="mb-4 flex items-end justify-between gap-4">
@@ -72,7 +119,7 @@ export function Panel({
         </div>
       ) : null}
       {children}
-    </section>
+    </Card>
   );
 }
 
@@ -106,6 +153,8 @@ export function Button({
   children,
   className,
   color = "gold",
+  disabled = false,
+  loading = false,
   pressed = false,
   size = "lg",
   type = "button",
@@ -113,15 +162,21 @@ export function Button({
 }: ButtonProps) {
   return (
     <button
+      aria-busy={loading || undefined}
       className={cn("ui-button", className)}
       data-color={color}
+      data-loading={loading ? "true" : "false"}
       data-pressed={pressed ? "true" : "false"}
       data-size={size}
+      disabled={disabled || loading}
       {...props}
       type={type}
     >
       <span aria-hidden="true" className="ui-button__base" />
-      <span className="ui-button__surface">{children}</span>
+      <span className="ui-button__surface">
+        <span className="ui-button__label">{children}</span>
+        {loading ? <span aria-hidden="true" className="ui-button__spinner" /> : null}
+      </span>
     </button>
   );
 }
@@ -149,9 +204,9 @@ export function FlashBanner({
 
 export function LoadingPanel({ label }: { label: string }) {
   return (
-    <div className="panel flex min-h-64 items-center justify-center p-8">
+    <Card className="flex min-h-64 items-center justify-center" padding="lg" tone="panel">
       <p className="text-lg font-semibold text-[var(--muted)]">{label}</p>
-    </div>
+    </Card>
   );
 }
 
@@ -163,9 +218,9 @@ export function EmptyState({
   body: string;
 }) {
   return (
-    <div className="rounded-[2rem] border border-dashed border-[var(--line)] bg-white/60 px-6 py-10 text-center">
+    <Card className="border-dashed px-6 py-10 text-center" tone="soft">
       <p className="font-display text-2xl text-[var(--ink)]">{title}</p>
       <p className="mt-2 text-sm text-[var(--muted)]">{body}</p>
-    </div>
+    </Card>
   );
 }
