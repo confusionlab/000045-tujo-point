@@ -5,6 +5,7 @@ import type { Id } from "@convex/_generated/dataModel";
 import { TicketCard } from "@/components/TicketCard";
 import { ThirtyDayBarChart } from "@/components/ThirtyDayBarChart";
 import { QuestCard } from "@/components/QuestCard";
+import { HistoryEventCard } from "@/components/HistoryEventCard";
 import {
   SectionTabs,
   ShellFrame,
@@ -18,16 +19,13 @@ import {
 } from "@/components/ui";
 import { PeekabooCat } from "@/components/PeekabooCat";
 import {
-  formatDelta,
   formatScreenTimeProgress,
   formatScreenTimeTicketName,
   formatTicketCostLabel,
-  formatTitleCase,
   groupHistoryEntries,
   screenTargetLabel,
 } from "@/lib/formatters";
 import { createButtonThemeStyle, type ButtonThemeStyle } from "@/lib/buttonTheme";
-import { getHistoryEventTheme } from "@/lib/itemTintThemes";
 
 type ChildSection = "points" | "tickets" | "quests" | "screenTime";
 
@@ -193,32 +191,16 @@ export function ChildPage() {
                         <h4 className="font-display text-2xl text-[var(--ink)]">{group.heading}</h4>
                         <div className="space-y-3">
                           {group.items.map((entry) => {
-                            const historyTintTheme = getHistoryEventTheme(entry.deltaPoints);
-
                             return (
-                              <Card
-                                className="item-tint-card flex flex-col gap-1 px-4 py-3 sm:flex-row sm:items-center sm:justify-between"
+                              <HistoryEventCard
+                                className="px-4 py-3"
+                                deltaPoints={entry.deltaPoints}
                                 key={entry._id}
-                                shadow="soft"
-                                style={historyTintTheme.cardStyle}
+                                pointTypeName={entry.pointTypeNameSnapshot}
+                                sourceName={entry.sourceNameSnapshot}
                                 tone="cream"
-                              >
-                                <div>
-                                  <p className="font-bold text-[var(--ink)]">{entry.sourceNameSnapshot}</p>
-                                  <p
-                                    className="text-sm font-black"
-                                    style={{ color: historyTintTheme.accent }}
-                                  >
-                                    {formatTitleCase(entry.pointTypeNameSnapshot)}
-                                  </p>
-                                </div>
-                                <p
-                                  className="font-display text-3xl"
-                                  style={{ color: historyTintTheme.accent }}
-                                >
-                                  {formatDelta(entry.deltaPoints)}
-                                </p>
-                              </Card>
+                                titleClassName="font-bold text-[var(--ink)]"
+                              />
                             );
                           })}
                         </div>

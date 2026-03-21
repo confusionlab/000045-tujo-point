@@ -146,83 +146,44 @@ export function useItemTintTheme(
   fallbackSeed: string,
 ): ItemTintTheme {
   const theme = useMemo(() => getItemTintTheme(tintColor, fallbackSeed), [tintColor, fallbackSeed]);
-  const [dynamicTextures, setDynamicTextures] = useState<{
-    buttonBase?: string;
-    buttonFace?: string;
-    cardFace?: string;
-  }>({});
-
-  const cardFace = theme.cardStyle["--item-card-face"];
-  const buttonBase = theme.buttonStyle["--button-base"];
-  const buttonFace = theme.buttonStyle["--button-face"];
-
-  useEffect(() => {
-    if (!shouldUseDynamicPaperTextures()) {
-      setDynamicTextures({});
-      return;
-    }
-
-    let cancelled = false;
-
-    Promise.all([
-      resolveTintedPaperTextureCssValue(cardFace),
-      resolveTintedPaperTextureCssValue(buttonBase),
-      resolveTintedPaperTextureCssValue(buttonFace),
-    ])
-      .then(([resolvedCardFace, resolvedButtonBase, resolvedButtonFace]) => {
-        if (cancelled) {
-          return;
-        }
-
-        setDynamicTextures({
-          buttonBase: resolvedButtonBase,
-          buttonFace: resolvedButtonFace,
-          cardFace: resolvedCardFace,
-        });
-      })
-      .catch(() => {
-        if (cancelled) {
-          return;
-        }
-
-        setDynamicTextures({});
-      });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [buttonBase, buttonFace, cardFace]);
+  const cardTexture = useResolvedPaperTexture(theme.cardStyle["--item-card-face"]);
+  const buttonBaseTexture = useResolvedPaperTexture(theme.buttonStyle["--button-base"]);
+  const buttonFaceTexture = useResolvedPaperTexture(theme.buttonStyle["--button-face"]);
 
   return useMemo(
     () => ({
       ...theme,
       buttonStyle: {
         ...theme.buttonStyle,
-        ...(dynamicTextures.buttonBase
+        ...(buttonBaseTexture
           ? {
-              "--button-base-texture-image": dynamicTextures.buttonBase,
+              "--button-base-texture-image": buttonBaseTexture,
               "--button-base-texture-mode": "normal",
             }
           : null),
-        ...(dynamicTextures.buttonFace
+        ...(buttonFaceTexture
           ? {
-              "--button-face-texture-image": dynamicTextures.buttonFace,
+              "--button-face-texture-image": buttonFaceTexture,
               "--button-face-texture-mode": "normal",
             }
           : null),
       },
-      cardStyle: {
-        ...theme.cardStyle,
-        ...(dynamicTextures.cardFace
-          ? {
-              "--item-card-texture-image": dynamicTextures.cardFace,
-              "--item-card-texture-mode": "normal",
-              "--item-card-texture-opacity": "1",
-            }
-          : null),
-      },
+      cardStyle: applyDynamicTextureToCardStyle(theme.cardStyle, cardTexture),
     }),
-    [dynamicTextures.buttonBase, dynamicTextures.buttonFace, dynamicTextures.cardFace, theme],
+    [buttonBaseTexture, buttonFaceTexture, cardTexture, theme],
+  );
+}
+
+export function useHistoryEventTheme(deltaPoints: number): HistoryEventTheme {
+  const theme = useMemo(() => getHistoryEventTheme(deltaPoints), [deltaPoints]);
+  const cardTexture = useResolvedPaperTexture(theme.cardStyle["--item-card-face"]);
+
+  return useMemo(
+    () => ({
+      ...theme,
+      cardStyle: applyDynamicTextureToCardStyle(theme.cardStyle, cardTexture),
+    }),
+    [cardTexture, theme],
   );
 }
 
@@ -257,6 +218,57 @@ function stablePaletteOffset(seed: string) {
 
 const tintedPaperTextureCache = new Map<string, string>();
 let basePaperTexturePromise: Promise<ImageData> | null = null;
+
+function useResolvedPaperTexture(color: string | undefined) {
+  const [textureImage, setTextureImage] = useState<string>();
+
+  useEffect(() => {
+    if (!color || !shouldUseDynamicPaperTextures()) {
+      setTextureImage(undefined);
+      return;
+    }
+
+    let cancelled = false;
+
+    resolveTintedPaperTextureCssValue(color)
+      .then((resolvedTexture) => {
+        if (!cancelled) {
+          setTextureImage(resolvedTexture);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setTextureImage(undefined);
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [color]);
+
+  return textureImage;
+}
+
+function applyDynamicTextureToCardStyle(
+  cardStyle: ItemCardStyle,
+  textureImage: string | undefined,
+): ItemCardStyle {
+  if (!textureImage) {
+    return cardStyle;
+  }
+
+  return {
+    ...cardStyle,
+    backgroundColor: cardStyle["--item-card-face"],
+    backgroundImage:
+      `linear-gradient(${cardStyle["--item-card-wash"]}, ${cardStyle["--item-card-wash"]}), ${textureImage}`,
+    backgroundRepeat: "repeat, repeat",
+    backgroundSize: "auto, 220px 220px",
+    backgroundBlendMode: "normal",
+    "--item-card-texture-opacity": "0",
+  };
+}
 
 function shouldUseDynamicPaperTextures() {
   if (typeof document === "undefined") {

@@ -3,13 +3,9 @@ import { ArrowLeft } from "lucide-react";
 import { useMemo } from "react";
 import { useNavigate } from "react-router-dom";
 import { api } from "@convex/_generated/api";
-import { Button, Card, EmptyState, LoadingPanel, ShellFrame } from "@/components/ui";
-import {
-  formatDelta,
-  formatTitleCase,
-  groupHistoryEntries,
-} from "@/lib/formatters";
-import { getHistoryEventTheme } from "@/lib/itemTintThemes";
+import { HistoryEventCard } from "@/components/HistoryEventCard";
+import { Button, EmptyState, LoadingPanel, ShellFrame } from "@/components/ui";
+import { groupHistoryEntries } from "@/lib/formatters";
 
 export function AdminPage() {
   const data = useQuery(api.dashboard.parent, {});
@@ -57,34 +53,16 @@ export function AdminPage() {
               <h3 className="font-display text-2xl text-[var(--ink)]">{group.heading}</h3>
               <div className="space-y-3">
                 {group.items.map((entry) => {
-                  const historyTintTheme = getHistoryEventTheme(entry.deltaPoints);
-
                   return (
-                    <Card
-                      className="item-tint-card flex flex-col gap-1 px-4 py-4 sm:flex-row sm:items-center sm:justify-between"
+                    <HistoryEventCard
+                      className="px-4 py-4"
+                      deltaPoints={entry.deltaPoints}
                       key={entry._id}
-                      shadow="soft"
-                      style={historyTintTheme.cardStyle}
+                      pointTypeName={entry.pointTypeNameSnapshot}
+                      sourceName={entry.sourceNameSnapshot}
                       tone="soft"
-                    >
-                      <div>
-                        <p className="font-display text-2xl text-[var(--ink)]">
-                          {entry.sourceNameSnapshot}
-                        </p>
-                        <p
-                          className="text-sm font-black"
-                          style={{ color: historyTintTheme.accent }}
-                        >
-                          {formatTitleCase(entry.pointTypeNameSnapshot)}
-                        </p>
-                      </div>
-                      <p
-                        className="font-display text-3xl"
-                        style={{ color: historyTintTheme.accent }}
-                      >
-                        {formatDelta(entry.deltaPoints)}
-                      </p>
-                    </Card>
+                      titleClassName="font-display text-2xl text-[var(--ink)]"
+                    />
                   );
                 })}
               </div>
