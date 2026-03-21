@@ -54,6 +54,15 @@ const QUEST_CARD_PALETTES = [
 
 type QuestCardTheme = {
   accent: string;
+  buttonStyle: CSSProperties & {
+    "--button-base": string;
+    "--button-border": string;
+    "--button-face": string;
+    "--button-highlight": string;
+    "--button-shadow-ambient": string;
+    "--button-spinner-track": string;
+    "--button-text": string;
+  };
   style: CSSProperties & {
     "--quest-card-border": string;
     "--quest-card-face": string;
@@ -309,9 +318,11 @@ export function ChildPage() {
                               </Button>
                             ) : (
                               <Button
+                                color="paper"
                                 loading={busyKey === quest._id}
                                 onClick={() => handleQuestSubmit(quest._id)}
                                 size="sm"
+                                style={questCardTheme.buttonStyle}
                               >
                                 Done
                               </Button>
@@ -388,6 +399,15 @@ function getQuestCardTheme(index: number, seed: string): QuestCardTheme {
 
   return {
     accent: palette.accent,
+    buttonStyle: {
+      "--button-base": palette.accent,
+      "--button-border": palette.border,
+      "--button-face": palette.face,
+      "--button-highlight": "rgba(255, 255, 255, 0.42)",
+      "--button-shadow-ambient": palette.border,
+      "--button-spinner-track": "rgba(75, 61, 52, 0.12)",
+      "--button-text": palette.accent,
+    },
     style: {
       "--quest-card-border": palette.border,
       "--quest-card-face": palette.face,
