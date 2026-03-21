@@ -4,10 +4,10 @@ import { api } from "@convex/_generated/api";
 import type { Id } from "@convex/_generated/dataModel";
 import { TicketCard } from "@/components/TicketCard";
 import { ThirtyDayBarChart } from "@/components/ThirtyDayBarChart";
+import { QuestCard } from "@/components/QuestCard";
 import {
   SectionTabs,
   ShellFrame,
-  Button,
   Card,
   LoadingPanel,
   EmptyState,
@@ -27,7 +27,7 @@ import {
   screenTargetLabel,
 } from "@/lib/formatters";
 import { createButtonThemeStyle, type ButtonThemeStyle } from "@/lib/buttonTheme";
-import { getHistoryEventTheme, getItemTintTheme } from "@/lib/itemTintThemes";
+import { getHistoryEventTheme } from "@/lib/itemTintThemes";
 
 type ChildSection = "points" | "tickets" | "quests" | "screenTime";
 
@@ -308,56 +308,29 @@ export function ChildPage() {
                 >
                   {group.quests.length > 0 ? (
                     group.quests.map((quest) => {
-                      const questTintTheme = getItemTintTheme(quest.tintColor, String(quest._id));
                       const pendingRequestId = quest.pendingRequestId;
 
                       return (
-                        <Card
-                          as="article"
-                          className="item-tint-card"
+                        <QuestCard
+                          actionColor={quest.hasPendingRequest ? "danger" : "paper"}
+                          actionLabel={quest.hasPendingRequest ? "Cancel" : "Done"}
+                          actionLoading={
+                            quest.hasPendingRequest
+                              ? busyKey === pendingRequestId
+                              : busyKey === quest._id
+                          }
                           key={quest._id}
-                          padding="md"
-                          shadow="soft"
-                          style={questTintTheme.cardStyle}
-                          tone="paper"
-                        >
-                          <div className="flex flex-col gap-4">
-                            <div>
-                              <p className="font-display text-3xl text-[var(--ink)]">{quest.name}</p>
-                              <p
-                                className="text-sm font-black"
-                                style={{ color: questTintTheme.accent }}
-                              >
-                                +{quest.rewardPoints}
-                              </p>
-                            </div>
-                            <div className="flex items-center justify-between gap-3">
-                              <p className="text-sm font-semibold text-[var(--muted)]">
-                                {quest.hasPendingRequest ? "waiting for approval" : ""}
-                              </p>
-                              {quest.hasPendingRequest && pendingRequestId ? (
-                                <Button
-                                  color="danger"
-                                  loading={busyKey === pendingRequestId}
-                                  onClick={() => handleQuestCancel(pendingRequestId)}
-                                  size="sm"
-                                >
-                                  Cancel
-                                </Button>
-                              ) : (
-                                <Button
-                                  color="paper"
-                                  loading={busyKey === quest._id}
-                                  onClick={() => handleQuestSubmit(quest._id)}
-                                  size="sm"
-                                  style={questTintTheme.buttonStyle}
-                                >
-                                  Done
-                                </Button>
-                              )}
-                            </div>
-                          </div>
-                        </Card>
+                          onAction={() =>
+                            quest.hasPendingRequest && pendingRequestId
+                              ? handleQuestCancel(pendingRequestId)
+                              : handleQuestSubmit(quest._id)
+                          }
+                          rewardPoints={quest.rewardPoints}
+                          statusLabel={quest.hasPendingRequest ? "waiting for approval" : ""}
+                          tintColor={quest.tintColor}
+                          tintSeed={String(quest._id)}
+                          title={quest.name}
+                        />
                       );
                     })
                   ) : (

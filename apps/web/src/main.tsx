@@ -4,9 +4,11 @@ import { BrowserRouter } from "react-router-dom";
 import { ConvexProvider, ConvexReactClient } from "convex/react";
 import { registerSW } from "virtual:pwa-register";
 import App from "./App";
+import { syncPlatformFlags } from "./lib/pwa";
 import "./index.css";
 
 registerSW({ immediate: true });
+syncPlatformFlags();
 
 const convexUrl = import.meta.env.VITE_CONVEX_URL || import.meta.env.CONVEX_URL;
 const rootNode = document.getElementById("root");

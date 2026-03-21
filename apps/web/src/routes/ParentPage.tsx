@@ -18,7 +18,7 @@ import {
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { useMutation, useQuery } from "convex/react";
-import { ArrowLeft, MoreHorizontal, Settings2 } from "lucide-react";
+import { ArrowLeft, MoreHorizontal, Plus, Search, Settings2 } from "lucide-react";
 import { createPortal } from "react-dom";
 import {
   useId,
@@ -35,6 +35,7 @@ import {
 import { useNavigate } from "react-router-dom";
 import { api } from "@convex/_generated/api";
 import type { Id } from "@convex/_generated/dataModel";
+import { QuestCard } from "@/components/QuestCard";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/shadcn/dialog";
 import {
   DropdownMenu,
@@ -78,6 +79,18 @@ type DeleteDialogState =
   | { kind: "quest"; id: Id<"quests">; label: string }
   | { kind: "ticket"; id: Id<"tickets">; label: string };
 type ScreenTimeTarget = "youtube" | "geometry_dash";
+type ParentRequestQuestGroup = {
+  pointType: {
+    _id: Id<"pointTypes">;
+    name: string;
+  };
+  items: Array<{
+    _id: Id<"quests">;
+    name: string;
+    rewardPoints: number;
+    tintColor?: string | null;
+  }>;
+};
 type ParentScreenTimePolicy = {
   _id: Id<"screenTimePolicies">;
   target: ScreenTimeTarget;
@@ -100,6 +113,7 @@ type ParentScreenTimePolicy = {
 const ACTIVE_NOW_THRESHOLD_MS = 20_000;
 const ACTIVE_STATUS_REFRESH_MS = 1_000;
 const MANUAL_SCREEN_TIME_MINUTES = 15;
+const DEFAULT_ONE_TIME_QUEST_REWARD = 3;
 const TOUCH_DRAG_DELAY_MS = 260;
 const TOUCH_DRAG_TOLERANCE_PX = 10;
 
@@ -117,12 +131,18 @@ export function ParentPage({ view }: { view: ParentView }) {
   const removeTicket = useMutation(api.tickets.remove);
   const approveRequest = useMutation(api.requests.approve);
   const rejectRequest = useMutation(api.requests.reject);
+  const completeQuestDirectly = useMutation(api.requests.completeQuestDirectly);
+  const completeOneTimeQuestDirectly = useMutation(api.requests.completeOneTimeQuestDirectly);
   const updatePolicy = useMutation(api.screenTime.updatePolicy);
   const grantManualScreenTime = useMutation(api.screenTime.grantManualExtension);
   const [flash, setFlash] = useState<{ tone: "success" | "error"; message: string } | null>(null);
   const [activityNow, setActivityNow] = useState(() => Date.now());
+  const [isRequestComposerOpen, setIsRequestComposerOpen] = useState(false);
+  const [isOneTimeQuestExpanded, setIsOneTimeQuestExpanded] = useState(false);
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
   const [editingItem, setEditingItem] = useState<EditingItem | null>(null);
+  const [questSearch, setQuestSearch] = useState("");
+  const [requestBusyKey, setRequestBusyKey] = useState<string | null>(null);
   const [manualGrantDialog, setManualGrantDialog] = useState<{
     displayName: string;
     target: ScreenTimeTarget;
@@ -178,6 +198,11 @@ export function ParentPage({ view }: { view: ParentView }) {
       })),
     [orderedPointTypes],
   );
+  const pendingRequests = useMemo(
+    () => (data?.requests ?? []).filter((request) => request.status === "pending"),
+    [data?.requests],
+  );
+  const normalizedQuestSearch = questSearch.trim().toLowerCase();
   const questGroups = useMemo(
     () =>
       orderedPointTypes.map((pointType) => ({
@@ -193,6 +218,39 @@ export function ParentPage({ view }: { view: ParentView }) {
         pointType,
       })),
     [orderedPointTypes, orderedTickets],
+  );
+  const filteredRequestQuestGroups = useMemo<ParentRequestQuestGroup[]>(
+    () =>
+      orderedPointTypes
+        .map((pointType) => {
+          const matchesPointType =
+            normalizedQuestSearch.length > 0 &&
+            pointType.name.toLowerCase().includes(normalizedQuestSearch);
+          const items = orderedQuests
+            .filter((quest) => quest.pointTypeId === pointType._id)
+            .filter(
+              (quest) =>
+                normalizedQuestSearch.length === 0 ||
+                matchesPointType ||
+                quest.name.toLowerCase().includes(normalizedQuestSearch),
+            )
+            .map((quest) => ({
+              _id: quest._id,
+              name: quest.name,
+              rewardPoints: quest.rewardPoints,
+              tintColor: quest.tintColor,
+            }));
+
+          return {
+            items,
+            pointType: {
+              _id: pointType._id,
+              name: pointType.name,
+            },
+          };
+        })
+        .filter((group) => group.items.length > 0),
+    [normalizedQuestSearch, orderedPointTypes, orderedQuests],
   );
   const defaultPointTypeId = pointTypeOptions[0]?.value;
   const createModalTab = getCreateModalTab(view);
@@ -221,9 +279,9 @@ export function ParentPage({ view }: { view: ParentView }) {
     );
   }
 
-  const pendingRequests = data.requests.filter((request) => request.status === "pending");
   const isHomeView = view === "home";
   const isSettingsView = view !== "home";
+  const showCenteredLogo = isHomeView && pendingRequests.length === 0;
 
   async function wrapAction(
     task: () => Promise<unknown>,
@@ -245,10 +303,13 @@ export function ParentPage({ view }: { view: ParentView }) {
   }
 
   function closeEditorModals() {
+    setIsRequestComposerOpen(false);
+    setIsOneTimeQuestExpanded(false);
     setIsCreateModalOpen(false);
     setEditingItem(null);
     setManualGrantDialog(null);
     setDeleteDialog(null);
+    setQuestSearch("");
   }
 
   async function handleDeleteConfirm() {
@@ -285,13 +346,23 @@ export function ParentPage({ view }: { view: ParentView }) {
   }
 
   function openCreateModal() {
+    setIsRequestComposerOpen(false);
     setEditingItem(null);
     setIsCreateModalOpen(true);
   }
 
   function openEditModal(item: EditingItem) {
+    setIsRequestComposerOpen(false);
     setIsCreateModalOpen(false);
     setEditingItem(item);
+  }
+
+  function openRequestComposer() {
+    setEditingItem(null);
+    setIsCreateModalOpen(false);
+    setIsOneTimeQuestExpanded(false);
+    setQuestSearch("");
+    setIsRequestComposerOpen(true);
   }
 
   async function handlePointTypeSubmit(
@@ -432,6 +503,77 @@ export function ParentPage({ view }: { view: ParentView }) {
     }
   }
 
+  async function handleRequestQuestSubmit(questId: Id<"quests">) {
+    setRequestBusyKey(String(questId));
+    await wrapAction(
+      () => completeQuestDirectly({ questId }),
+      "Quest submitted.",
+    );
+    setRequestBusyKey(null);
+  }
+
+  async function submitOneTimeQuestRequestWithValues({
+    name,
+    rewardPoints,
+  }: {
+    name: string;
+    rewardPoints: number;
+  }) {
+    if (!defaultPointTypeId) {
+      setFlash({
+        tone: "error",
+        message: "Add a point type first, then you can create a one-time quest.",
+      });
+      return false;
+    }
+
+    setRequestBusyKey("one-time");
+    const didSucceed = await wrapAction(
+      () =>
+        completeOneTimeQuestDirectly({
+          name,
+          pointTypeId: defaultPointTypeId,
+          rewardPoints,
+        }),
+      "One-time quest submitted.",
+    );
+    setRequestBusyKey(null);
+
+    if (didSucceed) {
+      setIsOneTimeQuestExpanded(false);
+      setQuestSearch("");
+    }
+
+    return didSucceed;
+  }
+
+  async function handleOneTimeQuestRequestSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const formData = new FormData(form);
+
+    const didSucceed = await submitOneTimeQuestRequestWithValues({
+      name: readString(formData, "name"),
+      rewardPoints: readNumber(formData, "rewardPoints"),
+    });
+
+    if (didSucceed) {
+      form.reset();
+    }
+  }
+
+  async function handleDirectOneTimeQuestRequestSubmit(name: string) {
+    const trimmedName = name.trim();
+    if (!trimmedName) {
+      return;
+    }
+
+    await submitOneTimeQuestRequestWithValues({
+      name: trimmedName,
+      rewardPoints: DEFAULT_ONE_TIME_QUEST_REWARD,
+    });
+  }
+
   function handlePointTypeDragEnd(event: DragEndEvent) {
     const nextOrder = pointTypeSort.handleDragEnd(event);
     if (!nextOrder) {
@@ -447,12 +589,14 @@ export function ParentPage({ view }: { view: ParentView }) {
 
   return (
     <ShellFrame>
-      <div className="flex min-h-[calc(100dvh-3rem)] flex-col">
+      <div className="relative isolate flex min-h-[calc(100dvh-3rem)] flex-col">
         {flash?.tone === "error" ? (
-          <FlashBanner message={flash.message} tone={flash.tone} />
+          <div className="relative z-20">
+            <FlashBanner message={flash.message} tone={flash.tone} />
+          </div>
         ) : null}
 
-        <div className="mb-6">
+        <div className="relative z-10 mb-6">
           {isHomeView ? (
             <div className="flex justify-end">
               <Button
@@ -487,9 +631,19 @@ export function ParentPage({ view }: { view: ParentView }) {
           ) : null}
         </div>
 
+        {showCenteredLogo ? (
+          <div className="pointer-events-none fixed inset-0 z-0 flex items-center justify-center px-6">
+            <img
+              alt="TuJo"
+              className="h-auto w-[min(20rem,58vw)] drop-shadow-[0_28px_60px_rgba(33,24,12,0.18)]"
+              src="/tujo-point.png"
+            />
+          </div>
+        ) : null}
+
         {isHomeView ? (
           pendingRequests.length > 0 ? (
-            <div className="space-y-4">
+            <div className="relative z-10 space-y-4">
               {pendingRequests.map((request) => (
                 <Card
                   key={request._id}
@@ -534,15 +688,7 @@ export function ParentPage({ view }: { view: ParentView }) {
                 </Card>
               ))}
             </div>
-          ) : (
-            <div className="flex flex-1 items-center justify-center">
-              <img
-                alt="TuJo"
-                className="h-auto w-[min(20rem,58vw)] drop-shadow-[0_28px_60px_rgba(33,24,12,0.18)]"
-                src="/tujo-point.png"
-              />
-            </div>
-          )
+          ) : null
         ) : null}
 
         {view === "pointTypes" ? (
@@ -829,10 +975,35 @@ export function ParentPage({ view }: { view: ParentView }) {
           </div>
         ) : null}
 
-        {createModalTab ? (
+        {isHomeView ? (
+          <FloatingCreateButton
+            label="Add quest request"
+            onClick={openRequestComposer}
+          />
+        ) : null}
+
+        {!isHomeView && createModalTab ? (
           <FloatingCreateButton
             label={getCreateModalLabel(createModalTab)}
             onClick={openCreateModal}
+          />
+        ) : null}
+
+        {isRequestComposerOpen ? (
+          <ParentRequestComposerModal
+            isOneTimeQuestExpanded={isOneTimeQuestExpanded}
+            onClose={() => setIsRequestComposerOpen(false)}
+            onCloseOneTimeQuest={() => setIsOneTimeQuestExpanded(false)}
+            onOpenOneTimeQuest={() => setIsOneTimeQuestExpanded(true)}
+            onQuickAddOneTimeQuest={handleDirectOneTimeQuestRequestSubmit}
+            onSearchChange={setQuestSearch}
+            onSubmitOneTimeQuest={handleOneTimeQuestRequestSubmit}
+            onSubmitQuest={handleRequestQuestSubmit}
+            pointTypeOptions={pointTypeOptions}
+            questGroups={filteredRequestQuestGroups}
+            questSearch={questSearch}
+            requestBusyKey={requestBusyKey}
+            totalQuestCount={orderedQuests.length}
           />
         ) : null}
 
@@ -1114,7 +1285,7 @@ function ParentSettingsTabs({
   const items: SettingsView[] = ["quests", "tickets", "pointTypes", "screen"];
 
   return (
-    <div className="flex flex-wrap items-center gap-3">
+    <div className="grid grid-cols-[auto_repeat(4,minmax(0,1fr))] items-center gap-2 sm:gap-3">
       <Button
         aria-label="Back"
         className="size-10 shrink-0"
@@ -1128,7 +1299,11 @@ function ParentSettingsTabs({
       </Button>
       {items.map((item) => (
         <Button
-          className={cn("min-w-[8.5rem] flex-1 basis-[calc(50%-0.375rem)] sm:basis-0")}
+          className={cn(
+            "min-w-0 w-full",
+            "[&_.ui-button__surface]:px-1.5 [&_.ui-button__surface]:text-[0.72rem]",
+            "sm:[&_.ui-button__surface]:px-4 sm:[&_.ui-button__surface]:text-[0.875rem]",
+          )}
           color={currentView === item ? "gold" : "paper"}
           key={item}
           onClick={() => onNavigate(getParentSettingsPath(item))}
@@ -1136,7 +1311,7 @@ function ParentSettingsTabs({
           size="sm"
           type="button"
         >
-          {getParentSettingsLabel(item)}
+          <span className="truncate">{getParentSettingsLabel(item)}</span>
         </Button>
       ))}
     </div>
@@ -1167,6 +1342,220 @@ function FloatingCreateButton({
       </Button>
     </div>,
     document.body,
+  );
+}
+
+function ParentRequestComposerModal({
+  isOneTimeQuestExpanded,
+  onClose,
+  onCloseOneTimeQuest,
+  onOpenOneTimeQuest,
+  onQuickAddOneTimeQuest,
+  onSearchChange,
+  onSubmitOneTimeQuest,
+  onSubmitQuest,
+  pointTypeOptions,
+  questGroups,
+  questSearch,
+  requestBusyKey,
+  totalQuestCount,
+}: {
+  isOneTimeQuestExpanded: boolean;
+  onClose: () => void;
+  onCloseOneTimeQuest: () => void;
+  onOpenOneTimeQuest: () => void;
+  onQuickAddOneTimeQuest: (name: string) => Promise<void>;
+  onSearchChange: (value: string) => void;
+  onSubmitOneTimeQuest: (event: FormEvent<HTMLFormElement>) => Promise<void>;
+  onSubmitQuest: (questId: Id<"quests">) => Promise<void>;
+  pointTypeOptions: FormSelectOption[];
+  questGroups: ParentRequestQuestGroup[];
+  questSearch: string;
+  requestBusyKey: string | null;
+  totalQuestCount: number;
+}) {
+  const canCreateOneTimeQuest = pointTypeOptions.length > 0;
+  const hasActiveSearch = questSearch.trim().length > 0;
+  const trimmedQuestSearch = questSearch.trim();
+
+  return (
+    <Dialog open onOpenChange={(isOpen) => {
+      if (!isOpen) {
+        onClose();
+      }
+    }}>
+      <DialogContent
+        aria-describedby={undefined}
+        className="top-[7vh] max-h-[86vh] max-w-6xl p-0 sm:p-0"
+      >
+        <div className="flex max-h-[86vh] flex-col">
+          <DialogHeader className="mb-0 border-b border-[var(--line)] px-5 py-5 sm:px-6 sm:py-6">
+            <DialogTitle>Quick Add</DialogTitle>
+
+            <div className="mt-5">
+              <div className="relative">
+                <Search
+                  aria-hidden="true"
+                  className="pointer-events-none absolute left-4 top-1/2 size-4 -translate-y-1/2 text-[var(--muted)]"
+                />
+                <Input
+                  className="pl-11"
+                  onChange={(event) => onSearchChange(event.target.value)}
+                  placeholder="Search"
+                  type="search"
+                  value={questSearch}
+                />
+              </div>
+            </div>
+
+            <div className="mt-4 rounded-[1.65rem] border border-[var(--line)] bg-white/72 p-4 shadow-[inset_0_1px_0_rgba(255,255,255,0.55)]">
+              <Button
+                className="w-full gap-2"
+                color={isOneTimeQuestExpanded ? "gold" : "paper"}
+                disabled={!canCreateOneTimeQuest}
+                onClick={() => {
+                  if (trimmedQuestSearch) {
+                    void onQuickAddOneTimeQuest(trimmedQuestSearch);
+                    return;
+                  }
+
+                  onOpenOneTimeQuest();
+                }}
+                loading={requestBusyKey === "one-time"}
+                type="button"
+              >
+                <Plus aria-hidden="true" className="size-4" />
+                {trimmedQuestSearch ? `Add "${trimmedQuestSearch}"` : "One-Time Quest"}
+              </Button>
+
+              {trimmedQuestSearch ? (
+                <div className="mt-3 flex justify-end">
+                  <Button color="paper" onClick={onOpenOneTimeQuest} size="sm" type="button">
+                    Edit Details
+                  </Button>
+                </div>
+              ) : null}
+
+              {!canCreateOneTimeQuest ? (
+                <p className="mt-3 text-sm font-semibold text-[var(--muted)]">
+                  Add a point type first, then you can create a one-time quest.
+                </p>
+              ) : null}
+            </div>
+          </DialogHeader>
+
+          <div className="min-h-0 flex-1 overflow-y-auto px-5 py-5 sm:px-6 sm:py-6">
+            {questGroups.length > 0 ? (
+              <div className="space-y-6">
+                {questGroups.map((group) => (
+                  <section className="space-y-3" key={group.pointType._id}>
+                    <div className="px-1">
+                      <h3 className="font-display text-3xl text-[var(--ink)]">
+                        {group.pointType.name}
+                      </h3>
+                    </div>
+
+                    <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+                      {group.items.map((quest) => (
+                        <QuestCard
+                          actionLabel="Add"
+                          actionLoading={requestBusyKey === quest._id}
+                          key={quest._id}
+                          onAction={() => {
+                            void onSubmitQuest(quest._id);
+                          }}
+                          rewardPoints={quest.rewardPoints}
+                          tintColor={quest.tintColor}
+                          tintSeed={String(quest._id)}
+                          title={quest.name}
+                        />
+                      ))}
+                    </div>
+                  </section>
+                ))}
+              </div>
+            ) : totalQuestCount > 0 ? (
+              <EmptyState
+                body={
+                  hasActiveSearch
+                    ? "Try a different word, or use the one-time quest option above."
+                    : "There are no saved quests ready to add yet."
+                }
+                title={hasActiveSearch ? "No matching quests" : "No saved quests yet"}
+              />
+            ) : (
+              <EmptyState
+                body="Create quests in Settings, or use the one-time quest option above."
+                title="No saved quests yet"
+              />
+            )}
+          </div>
+        </div>
+      </DialogContent>
+      {isOneTimeQuestExpanded ? (
+        <OneTimeQuestDetailsModal
+          defaultName={trimmedQuestSearch || undefined}
+          onClose={onCloseOneTimeQuest}
+          onSubmit={onSubmitOneTimeQuest}
+          requestBusyKey={requestBusyKey}
+        />
+      ) : null}
+    </Dialog>
+  );
+}
+
+function OneTimeQuestDetailsModal({
+  defaultName,
+  onClose,
+  onSubmit,
+  requestBusyKey,
+}: {
+  defaultName?: string;
+  onClose: () => void;
+  onSubmit: (event: FormEvent<HTMLFormElement>) => Promise<void>;
+  requestBusyKey: string | null;
+}) {
+  return (
+    <Dialog open onOpenChange={(isOpen) => {
+      if (!isOpen) {
+        onClose();
+      }
+    }}>
+      <DialogContent aria-describedby={undefined} className="max-w-lg">
+        <DialogHeader>
+          <DialogTitle>One-Time Quest</DialogTitle>
+        </DialogHeader>
+
+        <form className="grid grid-cols-2 gap-4 md:grid-cols-3" onSubmit={onSubmit}>
+          <AdminInputField
+            autoFocus
+            className="col-span-2 md:col-span-2"
+            defaultValue={defaultName}
+            key={`one-time-name-${defaultName || "empty"}`}
+            label="Name"
+            name="name"
+            placeholder="Cleaned up the playroom"
+            required
+          />
+          <AdminInputField
+            defaultValue={DEFAULT_ONE_TIME_QUEST_REWARD}
+            label="Reward"
+            min="1"
+            name="rewardPoints"
+            required
+            type="number"
+          />
+          <div className="col-span-2 flex gap-3 md:col-span-3 md:justify-end">
+            <Button color="paper" onClick={onClose} type="button">
+              Cancel
+            </Button>
+            <Button loading={requestBusyKey === "one-time"} type="submit">
+              Submit
+            </Button>
+          </div>
+        </form>
+      </DialogContent>
+    </Dialog>
   );
 }
 
@@ -1252,6 +1641,7 @@ function ItemEditorModal({
                 required
               />
               <AdminSelectField
+                key={`quest-${questValues?.pointTypeId ?? defaultPointTypeId ?? "none"}-${pointTypeOptions.map((option) => option.value).join("|")}`}
                 defaultValue={questValues?.pointTypeId ?? defaultPointTypeId}
                 disabled={!canAssignPointType}
                 label="Point Type"
@@ -1295,6 +1685,7 @@ function ItemEditorModal({
                 required
               />
               <AdminSelectField
+                key={`ticket-${ticketValues?.pointTypeId ?? defaultPointTypeId ?? "none"}-${pointTypeOptions.map((option) => option.value).join("|")}`}
                 defaultValue={ticketValues?.pointTypeId ?? defaultPointTypeId}
                 disabled={!canAssignPointType}
                 label="Point Type"
@@ -1532,12 +1923,11 @@ function AdminSelectField({
   const fieldId = useId();
   const hasOptions = options.length > 0;
   const fallbackValue = defaultValue ?? options[0]?.value ?? "";
-  const optionSignature = options.map((option) => option.value).join("|");
   const [selectedValue, setSelectedValue] = useState(hasOptions ? fallbackValue : "");
-
-  useEffect(() => {
-    setSelectedValue(hasOptions ? fallbackValue : "");
-  }, [fallbackValue, hasOptions, optionSignature]);
+  const hasSelectedOption = options.some((option) => option.value === selectedValue);
+  const resolvedValue = hasOptions
+    ? (hasSelectedOption ? selectedValue : fallbackValue)
+    : "";
 
   return (
     <div className={cn("space-y-2", className)}>
@@ -1546,12 +1936,12 @@ function AdminSelectField({
         name={name}
         readOnly
         type="hidden"
-        value={selectedValue}
+        value={resolvedValue}
       />
       <Select
         disabled={disabled || !hasOptions}
         onValueChange={setSelectedValue}
-        value={hasOptions ? selectedValue : undefined}
+        value={hasOptions ? resolvedValue : undefined}
       >
         <SelectTrigger id={fieldId}>
           <SelectValue placeholder={placeholder ?? `Select ${label.toLowerCase()}`} />
