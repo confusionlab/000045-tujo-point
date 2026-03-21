@@ -39,7 +39,7 @@ export function TicketCard({
         style={{
           backgroundColor: theme.tintColor,
           mixBlendMode: "multiply",
-          opacity: 0.58,
+          opacity: 0.54,
           WebkitMaskImage: `url("${TICKET_ART_PATH}")`,
           WebkitMaskPosition: "center",
           WebkitMaskRepeat: "no-repeat",
@@ -55,15 +55,15 @@ export function TicketCard({
         <div className="flex h-full w-full flex-col items-center overflow-hidden text-center">
           <div className="flex min-h-0 w-full flex-1 flex-col items-center justify-center overflow-hidden">
             <h3
-            className="w-full overflow-hidden break-words font-display text-[clamp(1.62rem,3.48vw,2.7rem)] leading-[0.92] text-[#fffdf9]"
-          >
-            {title}
-          </h3>
-          <p
-            className="w-full overflow-hidden text-base font-extrabold tracking-[-0.02em] text-[#fffdf9] [text-wrap:balance] sm:text-lg"
-          >
-            {subtitle}
-          </p>
+              className="w-full overflow-hidden break-words font-display text-[clamp(1.62rem,3.48vw,2.7rem)] leading-[0.92] text-[#fffdf9]"
+            >
+              {title}
+            </h3>
+            <p
+              className="w-full overflow-hidden text-base font-extrabold tracking-[-0.02em] text-[#fffdf9] [text-wrap:balance] sm:text-lg"
+            >
+              {subtitle}
+            </p>
           </div>
 
           <Button
