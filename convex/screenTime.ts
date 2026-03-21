@@ -5,10 +5,13 @@ import { getLocalDateKey } from "./lib/date";
 import {
   buildAdapterState,
   createOrPatchDailyState,
+  grantManualExtension as grantManualExtensionMinutes,
   getDailyState,
   getPolicyOrThrow,
   purchaseExtension,
 } from "./lib/screenTimeServer";
+
+const MANUAL_EXTENSION_MINUTES = 15;
 
 export const updatePolicy = mutation({
   args: {
@@ -108,5 +111,18 @@ export const purchaseExtensionInternal = internalMutation({
   },
   handler: async (ctx, args) => {
     return await purchaseExtension(ctx, args.target, args.ticketId);
+  },
+});
+
+export const grantManualExtension = mutation({
+  args: {
+    target: screenTargetValidator,
+  },
+  handler: async (ctx, args) => {
+    return await grantManualExtensionMinutes(
+      ctx,
+      args.target,
+      MANUAL_EXTENSION_MINUTES,
+    );
   },
 });

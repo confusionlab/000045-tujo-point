@@ -142,21 +142,32 @@ export async function buildAdapterState(ctx: ScreenTimeReadCtx, target: ScreenTa
   };
 }
 
+async function getExtensionTicketForTarget(
+  ctx: ScreenTimeReadCtx,
+  target: ScreenTarget,
+  ticketId?: Id<"tickets">,
+) {
+  const tickets = await ctx.db.query("tickets").collect();
+
+  if (ticketId) {
+    return tickets.find((item) => item._id === ticketId) ?? null;
+  }
+
+  const matchingTickets = tickets.filter(
+    (item) =>
+      item.ticketKind === "screen_time_extension" &&
+      item.screenTarget === target,
+  );
+
+  return matchingTickets.find((item) => item.isActive) ?? matchingTickets[0] ?? null;
+}
+
 export async function purchaseExtension(
   ctx: MutationCtx,
   target: ScreenTarget,
   ticketId?: Id<"tickets">,
 ) {
-  const tickets = await ctx.db.query("tickets").collect();
-  const ticket =
-    (ticketId
-      ? tickets.find((item: any) => item._id === ticketId)
-      : tickets.find(
-          (item: any) =>
-            item.isActive &&
-            item.ticketKind === "screen_time_extension" &&
-            item.screenTarget === target,
-        )) ?? null;
+  const ticket = await getExtensionTicketForTarget(ctx, target, ticketId);
 
   if (!ticket) {
     throw new Error("screen_time_ticket_not_found");
@@ -216,6 +227,44 @@ export async function purchaseExtension(
     activeUsedSeconds: dailyState?.activeUsedSeconds ?? 0,
     extraGrantedMinutes:
       (dailyState?.extraGrantedMinutes ?? 0) + (ticket.grantedMinutes ?? 0),
+  });
+
+  return await buildAdapterState(ctx, target);
+}
+
+export async function grantManualExtension(
+  ctx: MutationCtx,
+  target: ScreenTarget,
+  grantedMinutes: number,
+) {
+  const ticket = await getExtensionTicketForTarget(ctx, target);
+  if (!ticket) {
+    throw new Error("screen_time_ticket_not_found");
+  }
+
+  const policy = await getPolicyOrThrow(ctx, target);
+  if (!policy.isActive) {
+    throw new Error("screen_time_inactive");
+  }
+
+  const occurredAt = Date.now();
+  const localDate = getLocalDateKey(occurredAt, policy.timezone || DEFAULT_TIMEZONE);
+  const dailyState = await getDailyState(ctx, target, localDate);
+
+  await ctx.db.insert("screenTimeExtensionGrants", {
+    occurredAt,
+    target,
+    localDate,
+    ticketId: ticket._id,
+    ticketNameSnapshot: `${policy.displayName} manual grant`,
+    costPointsSnapshot: 0,
+    grantedMinutes,
+  });
+
+  await createOrPatchDailyState(ctx, target, localDate, {
+    activeUsedSeconds: dailyState?.activeUsedSeconds ?? 0,
+    extraGrantedMinutes:
+      (dailyState?.extraGrantedMinutes ?? 0) + grantedMinutes,
   });
 
   return await buildAdapterState(ctx, target);

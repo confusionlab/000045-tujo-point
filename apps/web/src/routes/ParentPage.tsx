@@ -76,9 +76,11 @@ type EditingItem =
   | { tab: "pointTypes"; id: Id<"pointTypes"> }
   | { tab: "quests"; id: Id<"quests"> }
   | { tab: "tickets"; id: Id<"tickets"> };
+type ScreenTimeTarget = "youtube" | "geometry_dash";
 
 const ACTIVE_NOW_THRESHOLD_MS = 20_000;
 const ACTIVE_STATUS_REFRESH_MS = 1_000;
+const MANUAL_SCREEN_TIME_MINUTES = 15;
 const TOUCH_DRAG_DELAY_MS = 260;
 const TOUCH_DRAG_TOLERANCE_PX = 10;
 
@@ -96,11 +98,16 @@ export function ParentPage() {
   const approveRequest = useMutation(api.requests.approve);
   const rejectRequest = useMutation(api.requests.reject);
   const updatePolicy = useMutation(api.screenTime.updatePolicy);
+  const grantManualScreenTime = useMutation(api.screenTime.grantManualExtension);
   const [tab, setTab] = useState<ParentTab>("requests");
   const [flash, setFlash] = useState<{ tone: "success" | "error"; message: string } | null>(null);
   const [activityNow, setActivityNow] = useState(() => Date.now());
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
   const [editingItem, setEditingItem] = useState<EditingItem | null>(null);
+  const [manualGrantDialog, setManualGrantDialog] = useState<{
+    displayName: string;
+    target: ScreenTimeTarget;
+  } | null>(null);
 
   const historyGroups = useMemo(
     () => (data ? groupHistoryEntries(data.recentHistory) : []),
@@ -215,6 +222,7 @@ export function ParentPage() {
   function closeEditorModals() {
     setIsCreateModalOpen(false);
     setEditingItem(null);
+    setManualGrantDialog(null);
   }
 
   function openCreateModal() {
@@ -302,6 +310,20 @@ export function ParentPage() {
     if (didSucceed) {
       form.reset();
       closeEditorModals();
+    }
+  }
+
+  async function handleManualGrantConfirm(
+    target: ScreenTimeTarget,
+    displayName: string,
+  ) {
+    const didSucceed = await wrapAction(
+      () => grantManualScreenTime({ target }),
+      `${displayName} got ${MANUAL_SCREEN_TIME_MINUTES} extra minutes.`,
+    );
+
+    if (didSucceed) {
+      setManualGrantDialog(null);
     }
   }
 
@@ -682,7 +704,19 @@ export function ParentPage() {
                       {formatLastUsageReport(policy.lastUsageReportedAt, activityNow)}
                     </p>
                   </Card>
-                  <div className="col-span-2 md:col-span-4">
+                  <div className="col-span-2 flex flex-wrap gap-3 md:col-span-4">
+                    <Button
+                      color="paper"
+                      onClick={() =>
+                        setManualGrantDialog({
+                          displayName: policy.displayName,
+                          target: policy.target,
+                        })
+                      }
+                      type="button"
+                    >
+                      Add {MANUAL_SCREEN_TIME_MINUTES} Min
+                    </Button>
                     <Button type="submit">Save Screen Time</Button>
                   </div>
                 </form>
@@ -809,6 +843,20 @@ export function ParentPage() {
           }}
           onQuestSubmit={(event) => handleQuestSubmit(event)}
           onTicketSubmit={(event) => handleTicketSubmit(event, editingTicket._id)}
+        />
+      ) : null}
+
+      {manualGrantDialog ? (
+        <ManualScreenTimeGrantModal
+          displayName={manualGrantDialog.displayName}
+          minutes={MANUAL_SCREEN_TIME_MINUTES}
+          onClose={() => setManualGrantDialog(null)}
+          onConfirm={() =>
+            handleManualGrantConfirm(
+              manualGrantDialog.target,
+              manualGrantDialog.displayName,
+            )
+          }
         />
       ) : null}
     </ShellFrame>
@@ -1116,6 +1164,51 @@ function ItemEditorModal({
               </div>
             </form>
           ) : null}
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function ManualScreenTimeGrantModal({
+  displayName,
+  minutes,
+  onClose,
+  onConfirm,
+}: {
+  displayName: string;
+  minutes: number;
+  onClose: () => void;
+  onConfirm: () => Promise<void>;
+}) {
+  return (
+    <Dialog open onOpenChange={(isOpen) => {
+      if (!isOpen) {
+        onClose();
+      }
+    }}>
+      <DialogContent aria-describedby={undefined} className="max-w-md">
+        <DialogHeader className="mb-4">
+          <DialogTitle>Add {minutes} Minutes?</DialogTitle>
+        </DialogHeader>
+        <div className="space-y-5">
+          <p className="text-sm font-semibold leading-6 text-[var(--muted)]">
+            This adds {minutes} extra minutes to {displayName} for today without
+            spending any points.
+          </p>
+          <div className="flex gap-3 md:justify-end">
+            <Button color="paper" onClick={onClose} type="button">
+              Cancel
+            </Button>
+            <Button
+              onClick={() => {
+                void onConfirm();
+              }}
+              type="button"
+            >
+              Add {minutes} Min
+            </Button>
+          </div>
         </div>
       </DialogContent>
     </Dialog>
