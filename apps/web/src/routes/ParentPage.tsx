@@ -411,8 +411,9 @@ export function ParentPage({ view }: { view: ParentView }) {
           <div className="flex justify-end">
             <Button
               aria-label="Open parent settings"
-              className="size-10 min-w-0 px-0"
+              className="size-10 shrink-0"
               color="paper"
+              iconOnly
               onClick={() => {
                 closeEditorModals();
                 navigate("/parent/settings");
@@ -420,7 +421,7 @@ export function ParentPage({ view }: { view: ParentView }) {
               size="sm"
               type="button"
             >
-              <Settings2 aria-hidden="true" className="size-5" />
+              <Settings2 aria-hidden="true" className="ui-button__icon" />
             </Button>
           </div>
         ) : null}
@@ -514,7 +515,7 @@ export function ParentPage({ view }: { view: ParentView }) {
                     id={pointType._id}
                     key={pointType._id}
                   >
-                    <div className="space-y-4">
+                    <div className="space-y-2">
                       <div className="flex items-start justify-between gap-3">
                         <p className="min-w-0 flex-1 font-display text-3xl leading-[0.95] text-[var(--ink)]">
                           {pointType.name}
@@ -530,9 +531,9 @@ export function ParentPage({ view }: { view: ParentView }) {
                           onEdit={() => openEditModal({ tab: "pointTypes", id: pointType._id })}
                         />
                       </div>
-                      <div className="max-w-xs">
-                        <AdminSummaryField label="Balance" value={`${pointType.balance} pts`} />
-                      </div>
+                      <p className="font-display text-2xl text-[var(--ink)]/80">
+                        {pointType.balance} pts
+                      </p>
                     </div>
                   </SortableAdminCard>
                 ))}
@@ -566,7 +567,7 @@ export function ParentPage({ view }: { view: ParentView }) {
                     id={quest._id}
                     key={quest._id}
                   >
-                    <div className="space-y-4">
+                    <div className="space-y-2">
                       <div className="flex items-start justify-between gap-3">
                         <p className="min-w-0 flex-1 font-display text-3xl leading-[0.95] text-[var(--ink)]">
                           {quest.name}
@@ -579,9 +580,9 @@ export function ParentPage({ view }: { view: ParentView }) {
                           onEdit={() => openEditModal({ tab: "quests", id: quest._id })}
                         />
                       </div>
-                      <div className="max-w-xs">
-                        <AdminSummaryField label="Reward" value={`${quest.rewardPoints} pts`} />
-                      </div>
+                      <p className="font-display text-2xl text-[var(--ink)]/80">
+                        {quest.rewardPoints} pts
+                      </p>
                     </div>
                   </SortableAdminCard>
                 )}
@@ -622,7 +623,7 @@ export function ParentPage({ view }: { view: ParentView }) {
                     id={ticket._id}
                     key={ticket._id}
                   >
-                    <div className="space-y-4">
+                    <div className="space-y-2">
                       <div className="flex items-start justify-between gap-3">
                         <p className="min-w-0 flex-1 font-display text-3xl leading-[0.95] text-[var(--ink)]">
                           {ticket.name}
@@ -638,9 +639,9 @@ export function ParentPage({ view }: { view: ParentView }) {
                           onEdit={() => openEditModal({ tab: "tickets", id: ticket._id })}
                         />
                       </div>
-                      <div className="max-w-xs">
-                        <AdminSummaryField label="Cost" value={`${ticket.costPoints} pts`} />
-                      </div>
+                      <p className="font-display text-2xl text-[var(--ink)]/80">
+                        {ticket.costPoints} pts
+                      </p>
                     </div>
                   </SortableAdminCard>
                 )}
@@ -680,12 +681,12 @@ export function ParentPage({ view }: { view: ParentView }) {
                     </p>
                   </div>
                   <button
-                    className="inline-flex shrink-0 items-center justify-center p-1 text-[var(--muted)] transition hover:text-[var(--ink)]"
+                    aria-label={`Edit ${policy.displayName}`}
+                    className="inline-flex shrink-0 items-center justify-center text-[var(--muted)] transition hover:text-[var(--ink)]"
                     onClick={() => openEditModal({ tab: "screen", id: policy._id })}
                     type="button"
                   >
-                    <span className="sr-only">Edit {policy.displayName}</span>
-                    <MoreHorizontal aria-hidden="true" className="size-5" strokeWidth={2.25} />
+                    <MoreHorizontal aria-hidden="true" className="size-6" strokeWidth={2.25} />
                   </button>
                 </div>
 
@@ -969,13 +970,13 @@ function AdminCardMenu({
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
         <button
-          className="inline-flex shrink-0 items-center justify-center p-1 text-[var(--muted)] transition hover:text-[var(--ink)]"
+          aria-label={`Open actions for ${label}`}
+          className="inline-flex shrink-0 items-center justify-center text-[var(--muted)] transition hover:text-[var(--ink)]"
           onClick={stopMenuEvent}
           onPointerDown={stopMenuEvent}
           type="button"
         >
-          <span className="sr-only">Open actions for {label}</span>
-          <MoreHorizontal aria-hidden="true" className="size-5" strokeWidth={2.25} />
+          <MoreHorizontal aria-hidden="true" className="size-6" strokeWidth={2.25} />
         </button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" onCloseAutoFocus={(event) => event.preventDefault()}>
@@ -1035,13 +1036,14 @@ function ParentSettingsTabs({
     <div className="flex flex-wrap items-center gap-3">
       <Button
         aria-label="Back"
-        className="size-10 min-w-0 px-0"
+        className="size-10 shrink-0"
         color="paper"
+        iconOnly
         onClick={onBack}
         size="sm"
         type="button"
       >
-        <ArrowLeft aria-hidden="true" className="size-4" />
+        <ArrowLeft aria-hidden="true" className="ui-button__icon" />
       </Button>
       {items.map((item) => (
         <Button
@@ -1075,7 +1077,8 @@ function FloatingCreateButton({
     <div className="pointer-events-none fixed bottom-5 right-4 z-40 sm:bottom-6 sm:right-6">
       <Button
         aria-label={label}
-        className="pointer-events-auto min-w-0 px-0"
+        className="pointer-events-auto size-14 text-3xl"
+        iconOnly
         onClick={onClick}
         type="button"
       >

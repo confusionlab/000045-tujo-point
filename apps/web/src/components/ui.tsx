@@ -13,6 +13,7 @@ type CardShadow = "default" | "soft" | "none";
 
 type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
   color?: ButtonColor;
+  iconOnly?: boolean;
   loading?: boolean;
   pressed?: boolean;
   size?: ButtonSize;
@@ -276,6 +277,7 @@ export function Button({
   className,
   color = "gold",
   disabled = false,
+  iconOnly = false,
   loading = false,
   pressed = false,
   size = "lg",
@@ -287,6 +289,7 @@ export function Button({
       aria-busy={loading || undefined}
       className={cn("ui-button", className)}
       data-color={color}
+      data-icon-only={iconOnly ? "true" : "false"}
       data-loading={loading ? "true" : "false"}
       data-pressed={pressed ? "true" : "false"}
       data-size={size}

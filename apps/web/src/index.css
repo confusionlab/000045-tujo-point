@@ -70,6 +70,11 @@ textarea {
   -webkit-tap-highlight-color: transparent;
 }
 
+.ui-button[data-icon-only="true"] {
+  min-width: 0;
+  aspect-ratio: 1 / 1;
+}
+
 .ui-button__base,
 .ui-button__surface {
   grid-area: 1 / 1;
@@ -121,6 +126,24 @@ textarea {
   align-items: center;
   justify-content: center;
   transition: opacity 120ms ease;
+}
+
+.ui-button[data-icon-only="true"] .ui-button__surface {
+  width: 100%;
+  aspect-ratio: 1 / 1;
+  padding: 0;
+}
+
+.ui-button[data-icon-only="true"] .ui-button__label {
+  width: 100%;
+  height: 100%;
+  font-size: 1.8rem;
+}
+
+.ui-button[data-icon-only="true"] .ui-button__icon {
+  width: 1.7rem;
+  height: 1.7rem;
+  flex: none;
 }
 
 .ui-button__spinner {
