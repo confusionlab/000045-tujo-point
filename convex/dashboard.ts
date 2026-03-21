@@ -1,0 +1,157 @@
+import { query } from "./_generated/server";
+import { getLocalDateKey } from "./lib/date";
+import { buildBalanceMap, sortByOrder } from "./lib/state";
+
+export const child = query({
+  args: {},
+  handler: async (ctx) => {
+    const [
+      pointTypes,
+      quests,
+      tickets,
+      requests,
+      history,
+      policies,
+      dailyStates,
+    ] = await Promise.all([
+      ctx.db.query("pointTypes").collect(),
+      ctx.db.query("quests").collect(),
+      ctx.db.query("tickets").collect(),
+      ctx.db.query("questRequests").collect(),
+      ctx.db.query("pointEventHistory").collect(),
+      ctx.db.query("screenTimePolicies").collect(),
+      ctx.db.query("screenTimeDailyState").collect(),
+    ]);
+
+    const activePointTypes = sortByOrder(pointTypes.filter((item) => item.isActive));
+    const activeQuests = sortByOrder(quests.filter((item) => item.isActive));
+    const activeTickets = sortByOrder(tickets.filter((item) => item.isActive));
+    const pendingQuestIds = new Set(
+      requests
+        .filter((item) => item.status === "pending")
+        .map((item) => item.questId),
+    );
+
+    const balances = buildBalanceMap(history);
+    const now = Date.now();
+    const screenTime = policies
+      .map((policy) => {
+        const localDate = getLocalDateKey(now, policy.timezone);
+        const dailyState = dailyStates.find(
+          (item) =>
+            item.target === policy.target && item.localDate === localDate,
+        );
+        const allowedSeconds =
+          policy.baseDailyMinutes * 60 +
+          (dailyState?.extraGrantedMinutes ?? 0) * 60;
+        const usedSeconds = dailyState?.activeUsedSeconds ?? 0;
+
+        return {
+          ...policy,
+          localDate,
+          activeUsedSeconds: usedSeconds,
+          extraGrantedMinutes: dailyState?.extraGrantedMinutes ?? 0,
+          remainingSeconds: Math.max(0, allowedSeconds - usedSeconds),
+        };
+      })
+      .sort((a, b) => a.displayName.localeCompare(b.displayName));
+
+    return {
+      pointTypes: activePointTypes.map((pointType) => ({
+        ...pointType,
+        balance: balances.get(pointType._id) ?? 0,
+      })),
+      questGroups: activePointTypes.map((pointType) => ({
+        pointType: {
+          ...pointType,
+          balance: balances.get(pointType._id) ?? 0,
+        },
+        quests: activeQuests
+          .filter((quest) => quest.pointTypeId === pointType._id)
+          .map((quest) => ({
+            ...quest,
+            hasPendingRequest: pendingQuestIds.has(quest._id),
+          })),
+      })),
+      ticketGroups: activePointTypes.map((pointType) => ({
+        pointType: {
+          ...pointType,
+          balance: balances.get(pointType._id) ?? 0,
+        },
+        tickets: activeTickets.filter((ticket) => ticket.pointTypeId === pointType._id),
+      })),
+      recentHistory: [...history]
+        .sort((a, b) => b.occurredAt - a.occurredAt)
+        .slice(0, 12),
+      screenTime,
+    };
+  },
+});
+
+export const parent = query({
+  args: {},
+  handler: async (ctx) => {
+    const [
+      pointTypes,
+      quests,
+      tickets,
+      requests,
+      history,
+      policies,
+      dailyStates,
+      grants,
+    ] = await Promise.all([
+      ctx.db.query("pointTypes").collect(),
+      ctx.db.query("quests").collect(),
+      ctx.db.query("tickets").collect(),
+      ctx.db.query("questRequests").collect(),
+      ctx.db.query("pointEventHistory").collect(),
+      ctx.db.query("screenTimePolicies").collect(),
+      ctx.db.query("screenTimeDailyState").collect(),
+      ctx.db.query("screenTimeExtensionGrants").collect(),
+    ]);
+
+    const balances = buildBalanceMap(history);
+    const now = Date.now();
+
+    return {
+      pointTypes: sortByOrder(pointTypes).map((pointType) => ({
+        ...pointType,
+        balance: balances.get(pointType._id) ?? 0,
+      })),
+      quests: sortByOrder(quests),
+      tickets: sortByOrder(tickets),
+      requests: [...requests].sort((a, b) => b.requestedAt - a.requestedAt),
+      recentHistory: [...history]
+        .sort((a, b) => b.occurredAt - a.occurredAt)
+        .slice(0, 25),
+      screenTimePolicies: policies.map((policy) => {
+        const localDate = getLocalDateKey(now, policy.timezone);
+        const dailyState = dailyStates.find(
+          (item) =>
+            item.target === policy.target && item.localDate === localDate,
+        );
+        const todayGrants = grants
+          .filter(
+            (grant) =>
+              grant.target === policy.target && grant.localDate === localDate,
+          )
+          .reduce((total, grant) => total + grant.grantedMinutes, 0);
+
+        return {
+          ...policy,
+          localDate,
+          activeUsedSeconds: dailyState?.activeUsedSeconds ?? 0,
+          extraGrantedMinutes: dailyState?.extraGrantedMinutes ?? 0,
+          grantedTodayMinutes: todayGrants,
+          remainingSeconds: Math.max(
+            0,
+            policy.baseDailyMinutes * 60 +
+              (dailyState?.extraGrantedMinutes ?? 0) * 60 -
+              (dailyState?.activeUsedSeconds ?? 0),
+          ),
+        };
+      }),
+    };
+  },
+});

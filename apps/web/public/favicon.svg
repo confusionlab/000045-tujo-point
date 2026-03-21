@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-label="TuJo Point icon">
+  <rect width="128" height="128" rx="36" fill="#fcfaf3"/>
+  <circle cx="64" cy="68" r="30" fill="#4c3d34"/>
+  <circle cx="44" cy="48" r="8" fill="#4c3d34"/>
+  <circle cx="84" cy="48" r="8" fill="#4c3d34"/>
+  <circle cx="55" cy="71" r="12" fill="#ffffff"/>
+  <circle cx="73" cy="71" r="12" fill="#ffffff"/>
+  <circle cx="58" cy="72" r="4" fill="#4c3d34"/>
+  <circle cx="70" cy="72" r="4" fill="#4c3d34"/>
+  <path d="M64 83c5 0 10-3 13-8H51c3 5 8 8 13 8Z" fill="#f0ab00"/>
+</svg>
