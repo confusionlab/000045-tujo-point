@@ -1,5 +1,5 @@
 import { useMutation, useQuery } from "convex/react";
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { api } from "@convex/_generated/api";
 import type { Id } from "@convex/_generated/dataModel";
 import { SectionTabs, ShellFrame, Button, FlashBanner, LoadingPanel, EmptyState } from "@/components/ui";
@@ -132,25 +132,19 @@ export function ChildPage() {
       ) : null}
 
       {section === "tickets" ? (
-        <div className="space-y-5">
-          {data.ticketGroups.map((group) => (
-            <div key={group.pointType._id} className="space-y-3">
-              <div className="flex items-center gap-3">
-                <span
-                  className={`inline-flex rounded-full bg-gradient-to-br px-4 py-2 text-sm font-black ${themeClasses(group.pointType.themeKey)}`}
-                >
-                  {group.pointType.name}
-                </span>
-                <span className="text-sm font-semibold text-[var(--muted)]">
-                  Spend from {group.pointType.balance} points
-                </span>
-              </div>
-
-              {group.tickets.length > 0 ? (
-                <div className="grid gap-4 lg:grid-cols-2">
-                  {group.tickets.map((ticket) => (
+        <div className="-mx-1 overflow-x-auto pb-3">
+          <div className="flex min-w-max gap-4 px-1">
+            {data.ticketGroups.map((group) => (
+              <CategoryColumn
+                hint={`Spend from ${group.pointType.balance} points`}
+                key={group.pointType._id}
+                pointTypeName={group.pointType.name}
+                themeKey={group.pointType.themeKey}
+              >
+                {group.tickets.length > 0 ? (
+                  group.tickets.map((ticket) => (
                     <article key={ticket._id} className="paper-panel rounded-[2rem] p-5">
-                      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+                      <div className="flex flex-col gap-4">
                         <div>
                           <p className="font-display text-3xl text-[var(--ink)]">{ticket.name}</p>
                           <p className="text-sm font-semibold text-[var(--muted)]">
@@ -163,48 +157,44 @@ export function ChildPage() {
                             </p>
                           ) : null}
                         </div>
-                        <Button
-                          disabled={busyKey === ticket._id}
-                          onClick={() => handleTicketUse(ticket._id, ticket.name)}
-                          size="sm"
-                        >
-                          {busyKey === ticket._id ? "Using..." : "Use"}
-                        </Button>
+                        <div className="flex justify-end">
+                          <Button
+                            disabled={busyKey === ticket._id}
+                            onClick={() => handleTicketUse(ticket._id, ticket.name)}
+                            size="sm"
+                          >
+                            {busyKey === ticket._id ? "Using..." : "Use"}
+                          </Button>
+                        </div>
                       </div>
                     </article>
-                  ))}
-                </div>
-              ) : (
-                <EmptyState
-                  body="The parent can add more rewards here."
-                  title="No active tickets"
-                />
-              )}
-            </div>
-          ))}
+                  ))
+                ) : (
+                  <EmptyState
+                    body="The parent can add more rewards here."
+                    title="No active tickets"
+                  />
+                )}
+              </CategoryColumn>
+            ))}
+          </div>
         </div>
       ) : null}
 
       {section === "quests" ? (
-        <div className="space-y-5">
-          {data.questGroups.map((group) => (
-            <div key={group.pointType._id} className="space-y-3">
-              <div className="flex items-center gap-3">
-                <span
-                  className={`inline-flex rounded-full bg-gradient-to-br px-4 py-2 text-sm font-black ${themeClasses(group.pointType.themeKey)}`}
-                >
-                  {group.pointType.name}
-                </span>
-                <span className="text-sm font-semibold text-[var(--muted)]">
-                  Pending quests stay locked until a parent answers.
-                </span>
-              </div>
-
-              {group.quests.length > 0 ? (
-                <div className="grid gap-4 lg:grid-cols-2">
-                  {group.quests.map((quest) => (
+        <div className="-mx-1 overflow-x-auto pb-3">
+          <div className="flex min-w-max gap-4 px-1">
+            {data.questGroups.map((group) => (
+              <CategoryColumn
+                hint="Pending quests stay locked until a parent answers."
+                key={group.pointType._id}
+                pointTypeName={group.pointType.name}
+                themeKey={group.pointType.themeKey}
+              >
+                {group.quests.length > 0 ? (
+                  group.quests.map((quest) => (
                     <article key={quest._id} className="paper-panel rounded-[2rem] p-5">
-                      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+                      <div className="flex flex-col gap-4">
                         <div>
                           <p className="font-display text-3xl text-[var(--ink)]">{quest.name}</p>
                           <p className="text-sm font-semibold text-[var(--muted)]">
@@ -216,29 +206,31 @@ export function ChildPage() {
                             </span>
                           ) : null}
                         </div>
-                        <Button
-                          disabled={quest.hasPendingRequest || busyKey === quest._id}
-                          onClick={() => handleQuestSubmit(quest._id, quest.name)}
-                          size="sm"
-                        >
-                          {busyKey === quest._id
-                            ? "Sending..."
-                            : quest.hasPendingRequest
-                              ? "Pending"
-                              : "Done"}
-                        </Button>
+                        <div className="flex justify-end">
+                          <Button
+                            disabled={quest.hasPendingRequest || busyKey === quest._id}
+                            onClick={() => handleQuestSubmit(quest._id, quest.name)}
+                            size="sm"
+                          >
+                            {busyKey === quest._id
+                              ? "Sending..."
+                              : quest.hasPendingRequest
+                                ? "Pending"
+                                : "Done"}
+                          </Button>
+                        </div>
                       </div>
                     </article>
-                  ))}
-                </div>
-              ) : (
-                <EmptyState
-                  body="The parent can add new quests whenever you're ready."
-                  title="No active quests"
-                />
-              )}
-            </div>
-          ))}
+                  ))
+                ) : (
+                  <EmptyState
+                    body="The parent can add new quests whenever you're ready."
+                    title="No active quests"
+                  />
+                )}
+              </CategoryColumn>
+            ))}
+          </div>
         </div>
       ) : null}
 
@@ -290,5 +282,36 @@ function ScreenMetric({ label, value }: { label: string; value: string }) {
       </p>
       <p className="mt-2 font-display text-3xl text-[var(--ink)]">{value}</p>
     </div>
+  );
+}
+
+function CategoryColumn({
+  children,
+  hint,
+  pointTypeName,
+  themeKey,
+}: {
+  children: ReactNode;
+  hint: string;
+  pointTypeName: string;
+  themeKey: "amber" | "olive" | "periwinkle" | "rose" | "mocha";
+}) {
+  return (
+    <section className="paper-panel flex h-[34rem] w-[22rem] max-w-[calc(100vw-2rem)] shrink-0 flex-col rounded-[2rem] p-4">
+      <div className="border-b border-[var(--line)] pb-4">
+        <div className="flex flex-wrap items-center gap-3">
+          <span
+            className={`inline-flex rounded-full bg-gradient-to-br px-4 py-2 text-sm font-black ${themeClasses(themeKey)}`}
+          >
+            {pointTypeName}
+          </span>
+          <span className="text-sm font-semibold text-[var(--muted)]">{hint}</span>
+        </div>
+      </div>
+
+      <div className="mt-4 min-h-0 space-y-4 overflow-y-auto pr-1">
+        {children}
+      </div>
+    </section>
   );
 }
