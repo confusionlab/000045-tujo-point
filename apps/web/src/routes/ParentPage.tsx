@@ -491,7 +491,7 @@ export function ParentPage({ view }: { view: ParentView }) {
               <img
                 alt="TuJo"
                 className="h-auto w-[min(20rem,58vw)] drop-shadow-[0_28px_60px_rgba(33,24,12,0.18)]"
-                src="/tujo.png"
+                src="/tujo-point.png"
               />
             </div>
           )}
