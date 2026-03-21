@@ -50,9 +50,11 @@ function BootstrappedRoutes() {
         <Route element={<Navigate replace to="/tutu" />} path="/" />
         <Route element={<ChildPage />} path="/tutu" />
         <Route element={<ParentPage view="home" />} path="/parent" />
+        <Route element={<Navigate replace to="/parent/quests" />} path="/parent/settings" />
         <Route element={<ParentPage view="pointTypes" />} path="/parent/points" />
         <Route element={<ParentPage view="quests" />} path="/parent/quests" />
         <Route element={<ParentPage view="tickets" />} path="/parent/tickets" />
+        <Route element={<ParentPage view="screen" />} path="/parent/screen" />
         <Route element={<AdminPage />} path="/admin" />
       </Routes>
     </>

@@ -43,6 +43,9 @@ export function AdminPage() {
           </span>
         </Button>
         <div className="text-right">
+          <p className="text-sm font-semibold uppercase tracking-[0.18em] text-[var(--muted)]">
+            Admin
+          </p>
           <p className="font-display text-3xl text-[var(--ink)]">History</p>
         </div>
       </div>

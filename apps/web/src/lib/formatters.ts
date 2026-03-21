@@ -81,6 +81,16 @@ export function formatActiveTime(seconds: number) {
   return `${minutes}m ${String(remainder).padStart(2, "0")}s`;
 }
 
+export function formatScreenTimeProgress(
+  activeUsedSeconds: number,
+  baseDailyMinutes: number,
+  extraGrantedMinutes: number,
+) {
+  const usedMinutes = Math.floor(activeUsedSeconds / 60);
+  const totalMinutes = baseDailyMinutes + extraGrantedMinutes;
+  return `${usedMinutes} / ${totalMinutes} min`;
+}
+
 export function screenTargetLabel(target: "youtube" | "geometry_dash") {
   return target === "youtube" ? "YouTube" : "Geometry Dash";
 }

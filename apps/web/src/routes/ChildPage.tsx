@@ -19,10 +19,11 @@ import {
 import { PeekabooCat } from "@/components/PeekabooCat";
 import {
   formatDelta,
-  formatTitleCase,
-  groupHistoryEntries,
+  formatScreenTimeProgress,
   formatScreenTimeTicketName,
   formatTicketCostLabel,
+  formatTitleCase,
+  groupHistoryEntries,
   screenTargetLabel,
 } from "@/lib/formatters";
 import { createButtonThemeStyle, type ButtonThemeStyle } from "@/lib/buttonTheme";
@@ -403,16 +404,6 @@ export function ChildPage() {
       <PeekabooCat />
     </ShellFrame>
   );
-}
-
-function formatScreenTimeProgress(
-  activeUsedSeconds: number,
-  baseDailyMinutes: number,
-  extraGrantedMinutes: number,
-) {
-  const usedMinutes = Math.floor(activeUsedSeconds / 60);
-  const totalMinutes = baseDailyMinutes + extraGrantedMinutes;
-  return `${usedMinutes} / ${totalMinutes} min`;
 }
 
 function SectionHeading({ title }: { title: ReactNode }) {
