@@ -3,7 +3,7 @@ import { useMemo, useState, type ReactNode } from "react";
 import { api } from "@convex/_generated/api";
 import type { Id } from "@convex/_generated/dataModel";
 import { SectionTabs, ShellFrame, Button, FlashBanner, LoadingPanel, EmptyState } from "@/components/ui";
-import { formatActiveTime, formatDelta, formatRemainingTime, formatTimestamp, screenTargetLabel, themeClasses } from "@/lib/formatters";
+import { formatDelta, formatTimestamp, screenTargetLabel, themeClasses } from "@/lib/formatters";
 
 type ChildSection = "points" | "tickets" | "quests" | "screenTime";
 
@@ -265,11 +265,14 @@ export function ChildPage() {
                     {entry.localDate}
                   </div>
                 </div>
-                <div className="mt-5 grid gap-3 sm:grid-cols-3">
-                  <ScreenMetric label="Remaining" value={formatRemainingTime(entry.remainingSeconds)} />
-                  <ScreenMetric label="Used Today" value={formatActiveTime(entry.activeUsedSeconds)} />
-                  <ScreenMetric label="Extra Time" value={`${entry.extraGrantedMinutes}m`} />
-                </div>
+                <ScreenMetric
+                  label="Today"
+                  value={formatScreenTimeProgress(
+                    entry.activeUsedSeconds,
+                    entry.baseDailyMinutes,
+                    entry.extraGrantedMinutes,
+                  )}
+                />
               </div>
             ))}
           </div>
@@ -286,13 +289,23 @@ export function ChildPage() {
 
 function ScreenMetric({ label, value }: { label: string; value: string }) {
   return (
-    <div className="rounded-[1.5rem] bg-[var(--cream)] px-4 py-4">
+    <div className="mt-5 rounded-[1.5rem] bg-[var(--cream)] px-4 py-4">
       <p className="text-xs font-black uppercase tracking-[0.25em] text-[var(--muted)]">
         {label}
       </p>
       <p className="mt-2 font-display text-3xl text-[var(--ink)]">{value}</p>
     </div>
   );
+}
+
+function formatScreenTimeProgress(
+  activeUsedSeconds: number,
+  baseDailyMinutes: number,
+  extraGrantedMinutes: number,
+) {
+  const usedMinutes = Math.floor(activeUsedSeconds / 60);
+  const totalMinutes = baseDailyMinutes + extraGrantedMinutes;
+  return `${usedMinutes} / ${totalMinutes} min`;
 }
 
 function CategoryColumn({
