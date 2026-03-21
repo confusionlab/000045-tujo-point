@@ -16,6 +16,7 @@ import {
   SectionQuestsIcon,
   SectionScreenTimeIcon,
 } from "@/components/ui";
+import { PeekabooCat } from "@/components/PeekabooCat";
 import {
   formatDelta,
   formatTitleCase,
@@ -398,6 +399,8 @@ export function ChildPage() {
           />
         )
       ) : null}
+
+      <PeekabooCat />
     </ShellFrame>
   );
 }
