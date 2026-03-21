@@ -1,7 +1,39 @@
-import { query } from "./_generated/server";
-import { DEFAULT_TIMEZONE } from "./constants";
+import { query, type QueryCtx } from "./_generated/server";
+import { DEFAULT_TIMEZONE, type ScreenTarget } from "./constants";
 import { getLocalDateKey, getRecentLocalDateKeys } from "./lib/date";
 import { buildBalanceMap, sortByOrder } from "./lib/state";
+
+async function getLastUsageReportedAt(
+  ctx: QueryCtx,
+  target: ScreenTarget,
+  timezone: string,
+  now: number,
+) {
+  const recentLocalDateKeys = getRecentLocalDateKeys(now, timezone, 2);
+  const recentBuckets = await Promise.all(
+    recentLocalDateKeys.map((localDate) =>
+      ctx.db
+        .query("screenTimeUsageBuckets")
+        .withIndex("by_target_localDate_bucket", (q) =>
+          q.eq("target", target).eq("localDate", localDate),
+        )
+        .order("desc")
+        .first(),
+    ),
+  );
+
+  return recentBuckets.reduce<number | null>((latest, bucket) => {
+    if (!bucket) {
+      return latest;
+    }
+
+    if (latest === null || bucket.receivedAt > latest) {
+      return bucket.receivedAt;
+    }
+
+    return latest;
+  }, null);
+}
 
 export const child = query({
   args: {},
@@ -157,25 +189,8 @@ export const parent = query({
     );
     const now = Date.now();
 
-    return {
-      pointTypes: sortByOrder(pointTypes).map((pointType) => ({
-        ...pointType,
-        balance: balances.get(pointType._id) ?? 0,
-      })),
-      quests: sortByOrder(quests),
-      tickets: sortByOrder(tickets),
-      requests: [...requests].sort((a, b) => b.requestedAt - a.requestedAt),
-      recentHistory: [...history]
-        .sort((a, b) => b.occurredAt - a.occurredAt)
-        .slice(0, 25)
-        .map((entry) => ({
-          ...entry,
-          tintColor:
-            entry.sourceType === "quest"
-              ? (questTintById.get(entry.sourceId) ?? null)
-              : (ticketTintById.get(entry.sourceId) ?? null),
-        })),
-      screenTimePolicies: policies.map((policy) => {
+    const screenTimePolicies = await Promise.all(
+      policies.map(async (policy) => {
         const localDate = getLocalDateKey(now, policy.timezone);
         const dailyState = dailyStates.find(
           (item) =>
@@ -194,6 +209,12 @@ export const parent = query({
           activeUsedSeconds: dailyState?.activeUsedSeconds ?? 0,
           extraGrantedMinutes: dailyState?.extraGrantedMinutes ?? 0,
           grantedTodayMinutes: todayGrants,
+          lastUsageReportedAt: await getLastUsageReportedAt(
+            ctx,
+            policy.target,
+            policy.timezone,
+            now,
+          ),
           remainingSeconds: Math.max(
             0,
             policy.baseDailyMinutes * 60 +
@@ -202,6 +223,27 @@ export const parent = query({
           ),
         };
       }),
+    );
+
+    return {
+      pointTypes: sortByOrder(pointTypes).map((pointType) => ({
+        ...pointType,
+        balance: balances.get(pointType._id) ?? 0,
+      })),
+      quests: sortByOrder(quests),
+      tickets: sortByOrder(tickets),
+      requests: [...requests].sort((a, b) => b.requestedAt - a.requestedAt),
+      recentHistory: [...history]
+        .sort((a, b) => b.occurredAt - a.occurredAt)
+        .slice(0, 25)
+        .map((entry) => ({
+          ...entry,
+          tintColor:
+            entry.sourceType === "quest"
+              ? (questTintById.get(entry.sourceId) ?? null)
+              : (ticketTintById.get(entry.sourceId) ?? null),
+        })),
+      screenTimePolicies,
     };
   },
 });

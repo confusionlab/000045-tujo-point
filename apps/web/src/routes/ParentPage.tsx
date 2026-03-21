@@ -1,5 +1,5 @@
 import { useMutation, useQuery } from "convex/react";
-import { useMemo, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
 import { api } from "@convex/_generated/api";
 import type { Id } from "@convex/_generated/dataModel";
 import { Button, Card, EmptyState, FlashBanner, LoadingPanel, SectionTabs, ShellFrame } from "@/components/ui";
@@ -23,6 +23,9 @@ type ParentTab =
   | "screenTime"
   | "history";
 
+const ACTIVE_NOW_THRESHOLD_MS = 20_000;
+const ACTIVE_STATUS_REFRESH_MS = 1_000;
+
 export function ParentPage() {
   const data = useQuery(api.dashboard.parent, {});
   const savePointType = useMutation(api.pointTypes.upsert);
@@ -37,11 +40,22 @@ export function ParentPage() {
   const [tab, setTab] = useState<ParentTab>("requests");
   const [flash, setFlash] = useState<{ tone: "success" | "error"; message: string } | null>(null);
   const [newTicketKind, setNewTicketKind] = useState<"generic" | "screen_time_extension">("generic");
+  const [activityNow, setActivityNow] = useState(() => Date.now());
 
   const historyGroups = useMemo(
     () => (data ? groupHistoryEntries(data.recentHistory) : []),
     [data],
   );
+
+  useEffect(() => {
+    const intervalId = window.setInterval(() => {
+      setActivityNow(Date.now());
+    }, ACTIVE_STATUS_REFRESH_MS);
+
+    return () => {
+      window.clearInterval(intervalId);
+    };
+  }, []);
 
   if (!data) {
     return (
@@ -577,60 +591,80 @@ export function ParentPage() {
 
         {tab === "screenTime" ? (
           <div className="space-y-4">
-            {data.screenTimePolicies.map((policy) => (
-              <AdminFormCard key={policy._id} title={screenTargetLabel(policy.target)}>
-                <form
-                  className="grid gap-4 md:grid-cols-4"
-                  onSubmit={(event) => {
-                    event.preventDefault();
-                    const formData = new FormData(event.currentTarget);
-                    void wrapAction(
-                      () =>
-                        updatePolicy({
-                          id: policy._id,
-                          displayName: readString(formData, "displayName"),
-                          baseDailyMinutes: readNumber(formData, "baseDailyMinutes"),
-                          timezone: readString(formData, "timezone"),
-                          isActive: formData.get("isActive") === "on",
-                        }),
-                      "Screen time policy updated.",
-                    );
-                  }}
-                >
-                  <label className="admin-field">
-                    <span>Display Name</span>
-                    <input defaultValue={policy.displayName} name="displayName" required />
-                  </label>
-                  <label className="admin-field">
-                    <span>Base Daily Minutes</span>
-                    <input defaultValue={policy.baseDailyMinutes} min="1" name="baseDailyMinutes" required type="number" />
-                  </label>
-                  <label className="admin-field">
-                    <span>Timezone</span>
-                    <input defaultValue={policy.timezone} name="timezone" required />
-                  </label>
-                  <label className="admin-field">
-                    <span>Active</span>
-                    <input className="mt-4 size-5" defaultChecked={policy.isActive} name="isActive" type="checkbox" />
-                  </label>
-                  <Card className="px-4 py-4 text-sm text-[var(--muted)]" shadow="soft" tone="cream">
-                    18m play / 2m rest stays fixed in v1.
-                  </Card>
-                  <Card className="px-4 py-4 text-sm text-[var(--muted)]" shadow="soft" tone="cream">
-                    Remaining today: {formatRemainingTime(policy.remainingSeconds)}
-                  </Card>
-                  <Card className="px-4 py-4 text-sm text-[var(--muted)]" shadow="soft" tone="cream">
-                    Used today: {formatActiveTime(policy.activeUsedSeconds)}
-                  </Card>
-                  <Card className="px-4 py-4 text-sm text-[var(--muted)]" shadow="soft" tone="cream">
-                    Granted today: {policy.grantedTodayMinutes ?? 0} minutes
-                  </Card>
-                  <div className="md:col-span-4">
-                    <Button type="submit">Save Policy</Button>
-                  </div>
-                </form>
-              </AdminFormCard>
-            ))}
+            {data.screenTimePolicies.map((policy) => {
+              const activeNow = isScreenTimeActiveNow(
+                policy.lastUsageReportedAt,
+                activityNow,
+              );
+
+              return (
+                <AdminFormCard key={policy._id} title={screenTargetLabel(policy.target)}>
+                  <form
+                    className="grid gap-4 md:grid-cols-4"
+                    onSubmit={(event) => {
+                      event.preventDefault();
+                      const formData = new FormData(event.currentTarget);
+                      void wrapAction(
+                        () =>
+                          updatePolicy({
+                            id: policy._id,
+                            displayName: readString(formData, "displayName"),
+                            baseDailyMinutes: readNumber(formData, "baseDailyMinutes"),
+                            timezone: readString(formData, "timezone"),
+                            isActive: formData.get("isActive") === "on",
+                          }),
+                        "Screen time policy updated.",
+                      );
+                    }}
+                  >
+                    <label className="admin-field">
+                      <span>Display Name</span>
+                      <input defaultValue={policy.displayName} name="displayName" required />
+                    </label>
+                    <label className="admin-field">
+                      <span>Base Daily Minutes</span>
+                      <input defaultValue={policy.baseDailyMinutes} min="1" name="baseDailyMinutes" required type="number" />
+                    </label>
+                    <label className="admin-field">
+                      <span>Timezone</span>
+                      <input defaultValue={policy.timezone} name="timezone" required />
+                    </label>
+                    <label className="admin-field">
+                      <span>Active</span>
+                      <input className="mt-4 size-5" defaultChecked={policy.isActive} name="isActive" type="checkbox" />
+                    </label>
+                    <Card className="px-4 py-4 text-sm text-[var(--muted)]" shadow="soft" tone="cream">
+                      18m play / 2m rest stays fixed in v1.
+                    </Card>
+                    <Card className="px-4 py-4 text-sm text-[var(--muted)]" shadow="soft" tone="cream">
+                      Remaining today: {formatRemainingTime(policy.remainingSeconds)}
+                    </Card>
+                    <Card className="px-4 py-4 text-sm text-[var(--muted)]" shadow="soft" tone="cream">
+                      Used today: {formatActiveTime(policy.activeUsedSeconds)}
+                    </Card>
+                    <Card className="px-4 py-4 text-sm text-[var(--muted)]" shadow="soft" tone="cream">
+                      Granted today: {policy.grantedTodayMinutes ?? 0} minutes
+                    </Card>
+                    <Card className="px-4 py-4" shadow="soft" tone="cream">
+                      <p className="text-sm text-[var(--muted)]">Activity now</p>
+                      <p
+                        className={`mt-1 font-display text-2xl ${
+                          activeNow ? "text-lime-700" : "text-[var(--ink)]"
+                        }`}
+                      >
+                        {activeNow ? "Active" : "Idle"}
+                      </p>
+                      <p className="mt-1 text-xs text-[var(--muted)]">
+                        {formatLastUsageReport(policy.lastUsageReportedAt, activityNow)}
+                      </p>
+                    </Card>
+                    <div className="md:col-span-4">
+                      <Button type="submit">Save Policy</Button>
+                    </div>
+                  </form>
+                </AdminFormCard>
+              );
+            })}
           </div>
         ) : null}
 
@@ -727,4 +761,35 @@ function readTicketKind(formData: FormData) {
 
 function readScreenTarget(formData: FormData) {
   return readString(formData, "screenTarget") as "youtube" | "geometry_dash";
+}
+
+function isScreenTimeActiveNow(
+  lastUsageReportedAt: number | null | undefined,
+  now: number,
+) {
+  return (
+    typeof lastUsageReportedAt === "number" &&
+    now - lastUsageReportedAt <= ACTIVE_NOW_THRESHOLD_MS
+  );
+}
+
+function formatLastUsageReport(
+  lastUsageReportedAt: number | null | undefined,
+  now: number,
+) {
+  if (typeof lastUsageReportedAt !== "number") {
+    return "No usage report yet.";
+  }
+
+  const ageMs = Math.max(0, now - lastUsageReportedAt);
+  if (ageMs < 5_000) {
+    return "Last report just now.";
+  }
+
+  if (ageMs < 60_000) {
+    return `Last report ${Math.round(ageMs / 1_000)}s ago.`;
+  }
+
+  const minutes = Math.floor(ageMs / 60_000);
+  return `Last report ${minutes}m ago.`;
 }

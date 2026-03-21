@@ -1,8 +1,8 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": "vite",
-  "installCommand": "cd ../.. && pnpm install --frozen-lockfile",
-  "buildCommand": "cd ../.. && pnpm --filter @tujo-point/web build",
+  "installCommand": "while [ ! -f pnpm-lock.yaml ] && [ \"$PWD\" != \"/\" ]; do cd ..; done; [ -f pnpm-lock.yaml ] || { echo \"pnpm-lock.yaml not found\"; exit 1; }; pnpm install --frozen-lockfile",
+  "buildCommand": "while [ ! -f pnpm-lock.yaml ] && [ \"$PWD\" != \"/\" ]; do cd ..; done; [ -f pnpm-lock.yaml ] || { echo \"pnpm-lock.yaml not found\"; exit 1; }; pnpm --filter @tujo-point/web build",
   "outputDirectory": "dist",
   "rewrites": [{ "source": "/(.*)", "destination": "/index.html" }]
 }
