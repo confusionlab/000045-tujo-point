@@ -105,11 +105,7 @@ textarea {
     color 150ms ease;
 }
 
-.ui-button:hover:not(:disabled):not([data-pressed="true"]) .ui-button__surface {
-  transform: translateY(2px);
-}
-
-.ui-button:hover:not(:disabled)[data-pressed="true"] .ui-button__surface {
+.ui-button:hover:not(:disabled) .ui-button__surface {
   transform: translateY(2px);
 }
 
