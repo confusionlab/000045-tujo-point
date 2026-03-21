@@ -18,7 +18,7 @@ import {
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { useMutation, useQuery } from "convex/react";
-import { GripVertical } from "lucide-react";
+import { MoreHorizontal } from "lucide-react";
 import { createPortal } from "react-dom";
 import {
   useId,
@@ -28,11 +28,19 @@ import {
   useState,
   type ComponentPropsWithoutRef,
   type FormEvent,
+  type MouseEvent as ReactMouseEvent,
+  type PointerEvent as ReactPointerEvent,
   type ReactNode,
 } from "react";
 import { api } from "@convex/_generated/api";
 import type { Id } from "@convex/_generated/dataModel";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/shadcn/dialog";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/shadcn/dropdown-menu";
 import { Input } from "@/components/shadcn/input";
 import { Label } from "@/components/shadcn/label";
 import {
@@ -64,9 +72,15 @@ type ParentTab =
   | "history";
 
 type CreateModalTab = "pointTypes" | "quests" | "tickets";
+type EditingItem =
+  | { tab: "pointTypes"; id: Id<"pointTypes"> }
+  | { tab: "quests"; id: Id<"quests"> }
+  | { tab: "tickets"; id: Id<"tickets"> };
 
 const ACTIVE_NOW_THRESHOLD_MS = 20_000;
 const ACTIVE_STATUS_REFRESH_MS = 1_000;
+const TOUCH_DRAG_DELAY_MS = 260;
+const TOUCH_DRAG_TOLERANCE_PX = 10;
 
 export function ParentPage() {
   const data = useQuery(api.dashboard.parent, {});
@@ -86,6 +100,7 @@ export function ParentPage() {
   const [flash, setFlash] = useState<{ tone: "success" | "error"; message: string } | null>(null);
   const [activityNow, setActivityNow] = useState(() => Date.now());
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
+  const [editingItem, setEditingItem] = useState<EditingItem | null>(null);
 
   const historyGroups = useMemo(
     () => (data ? groupHistoryEntries(data.recentHistory) : []),
@@ -120,7 +135,10 @@ export function ParentPage() {
       activationConstraint: { distance: 6 },
     }),
     useSensor(TouchSensor, {
-      activationConstraint: { delay: 120, tolerance: 10 },
+      activationConstraint: {
+        delay: TOUCH_DRAG_DELAY_MS,
+        tolerance: TOUCH_DRAG_TOLERANCE_PX,
+      },
     }),
     useSensor(KeyboardSensor, {
       coordinateGetter: sortableKeyboardCoordinates,
@@ -148,8 +166,24 @@ export function ParentPage() {
       })),
     [orderedPointTypes],
   );
+  const pointTypeNameById = useMemo(
+    () => new Map(orderedPointTypes.map((pointType) => [pointType._id, pointType.name] as const)),
+    [orderedPointTypes],
+  );
   const defaultPointTypeId = pointTypeOptions[0]?.value;
   const createModalTab = getCreateModalTab(tab);
+  const editingPointType =
+    editingItem?.tab === "pointTypes"
+      ? orderedPointTypes.find((item) => item._id === editingItem.id) ?? null
+      : null;
+  const editingQuest =
+    editingItem?.tab === "quests"
+      ? orderedQuests.find((item) => item._id === editingItem.id) ?? null
+      : null;
+  const editingTicket =
+    editingItem?.tab === "tickets"
+      ? orderedTickets.find((item) => item._id === editingItem.id) ?? null
+      : null;
 
   if (!data) {
     return (
@@ -178,7 +212,25 @@ export function ParentPage() {
     }
   }
 
-  async function handlePointTypeCreate(event: FormEvent<HTMLFormElement>) {
+  function closeEditorModals() {
+    setIsCreateModalOpen(false);
+    setEditingItem(null);
+  }
+
+  function openCreateModal() {
+    setEditingItem(null);
+    setIsCreateModalOpen(true);
+  }
+
+  function openEditModal(item: EditingItem) {
+    setIsCreateModalOpen(false);
+    setEditingItem(item);
+  }
+
+  async function handlePointTypeSubmit(
+    event: FormEvent<HTMLFormElement>,
+    pointTypeId?: Id<"pointTypes">,
+  ) {
     event.preventDefault();
     const form = event.currentTarget;
     const formData = new FormData(form);
@@ -186,19 +238,23 @@ export function ParentPage() {
     const didSucceed = await wrapAction(
       () =>
         savePointType({
+          id: pointTypeId,
           name: readString(formData, "name"),
           isActive: true,
         }),
-      "Point type created.",
+      pointTypeId ? "Point type updated." : "Point type created.",
     );
 
     if (didSucceed) {
       form.reset();
-      setIsCreateModalOpen(false);
+      closeEditorModals();
     }
   }
 
-  async function handleQuestCreate(event: FormEvent<HTMLFormElement>) {
+  async function handleQuestSubmit(
+    event: FormEvent<HTMLFormElement>,
+    questId?: Id<"quests">,
+  ) {
     event.preventDefault();
     const form = event.currentTarget;
     const formData = new FormData(form);
@@ -207,21 +263,25 @@ export function ParentPage() {
     const didSucceed = await wrapAction(
       () =>
         saveQuest({
+          id: questId,
           name: readString(formData, "name"),
           pointTypeId: pointTypeId as Id<"pointTypes">,
           rewardPoints: readNumber(formData, "rewardPoints"),
           isActive: true,
         }),
-      "Quest saved.",
+      questId ? "Quest updated." : "Quest saved.",
     );
 
     if (didSucceed) {
       form.reset();
-      setIsCreateModalOpen(false);
+      closeEditorModals();
     }
   }
 
-  async function handleTicketCreate(event: FormEvent<HTMLFormElement>) {
+  async function handleTicketSubmit(
+    event: FormEvent<HTMLFormElement>,
+    ticketId?: Id<"tickets">,
+  ) {
     event.preventDefault();
     const form = event.currentTarget;
     const formData = new FormData(form);
@@ -229,24 +289,25 @@ export function ParentPage() {
     const didSucceed = await wrapAction(
       () =>
         saveTicket({
+          id: ticketId,
           name: readString(formData, "name"),
           pointTypeId: readString(formData, "pointTypeId") as Id<"pointTypes">,
           costPoints: readNumber(formData, "costPoints"),
           ticketKind: "generic",
           isActive: true,
         }),
-      "Ticket saved.",
+      ticketId ? "Ticket updated." : "Ticket saved.",
     );
 
     if (didSucceed) {
       form.reset();
-      setIsCreateModalOpen(false);
+      closeEditorModals();
     }
   }
 
   function handleTabChange(value: ParentTab) {
     setTab(value);
-    setIsCreateModalOpen(false);
+    closeEditorModals();
   }
 
   function handlePointTypeDragEnd(event: DragEndEvent) {
@@ -377,48 +438,27 @@ export function ParentPage() {
               <div className="space-y-5">
                 {orderedPointTypes.map((pointType) => (
                   <SortableAdminCard
-                    headerContent={(
-                      <p className="text-sm font-semibold text-[var(--muted)]">
-                        Balance {pointType.balance}
-                      </p>
+                    actionMenu={(
+                      <AdminCardMenu
+                        label={pointType.name}
+                        onArchive={() =>
+                          wrapAction(
+                            () => archivePointType({ id: pointType._id }),
+                            "Point type archived.",
+                          )
+                        }
+                        onEdit={() => openEditModal({ tab: "pointTypes", id: pointType._id })}
+                      />
                     )}
                     id={pointType._id}
                     key={pointType._id}
-                    title={`Drag to reorder ${pointType.name}`}
                   >
-                    <form
-                      className="grid gap-4"
-                      onSubmit={(event) => {
-                        event.preventDefault();
-                        const formData = new FormData(event.currentTarget);
-                        void wrapAction(
-                          () =>
-                            savePointType({
-                              id: pointType._id,
-                              name: readString(formData, "name"),
-                              isActive: true,
-                            }),
-                          "Point type updated.",
-                        );
-                      }}
-                    >
-                      <AdminInputField defaultValue={pointType.name} label="Name" name="name" required />
-                      <div className="flex gap-3 md:justify-end">
-                        <Button type="submit">Save</Button>
-                        <Button
-                          color="paper"
-                          type="button"
-                          onClick={() =>
-                            wrapAction(
-                              () => archivePointType({ id: pointType._id }),
-                              "Point type archived.",
-                            )
-                          }
-                        >
-                          Archive
-                        </Button>
+                    <div className="space-y-4">
+                      <p className="font-display text-3xl text-[var(--ink)]">{pointType.name}</p>
+                      <div className="max-w-xs">
+                        <AdminSummaryField label="Balance" value={`${pointType.balance} pts`} />
                       </div>
-                    </form>
+                    </div>
                   </SortableAdminCard>
                 ))}
               </div>
@@ -439,59 +479,29 @@ export function ParentPage() {
             <SortableContext items={questSort.orderedIds} strategy={verticalListSortingStrategy}>
               <div className="space-y-5">
                 {orderedQuests.map((quest) => (
-                  <SortableAdminCard id={quest._id} key={quest._id} title={`Drag to reorder ${quest.name}`}>
-                    <form
-                      className="grid grid-cols-2 gap-4 md:grid-cols-4"
-                      onSubmit={(event) => {
-                        event.preventDefault();
-                        const formData = new FormData(event.currentTarget);
-                        void wrapAction(
-                          () =>
-                            saveQuest({
-                              id: quest._id,
-                              name: readString(formData, "name"),
-                              pointTypeId: readString(formData, "pointTypeId") as Id<"pointTypes">,
-                              rewardPoints: readNumber(formData, "rewardPoints"),
-                              isActive: true,
-                            }),
-                          "Quest updated.",
-                        );
-                      }}
-                    >
-                      <AdminInputField
-                        className="col-span-2 md:col-span-2"
-                        defaultValue={quest.name}
-                        label="Name"
-                        name="name"
-                        required
+                  <SortableAdminCard
+                    actionMenu={(
+                      <AdminCardMenu
+                        label={quest.name}
+                        onArchive={() =>
+                          wrapAction(() => archiveQuest({ id: quest._id }), "Quest archived.")
+                        }
+                        onEdit={() => openEditModal({ tab: "quests", id: quest._id })}
                       />
-                      <AdminSelectField
-                        defaultValue={quest.pointTypeId}
-                        label="Point Type"
-                        name="pointTypeId"
-                        options={pointTypeOptions}
-                      />
-                      <AdminInputField
-                        defaultValue={quest.rewardPoints}
-                        label="Reward"
-                        min="1"
-                        name="rewardPoints"
-                        required
-                        type="number"
-                      />
-                      <div className="col-span-2 flex gap-3 md:col-span-4 md:justify-end">
-                        <Button type="submit">Save</Button>
-                        <Button
-                          color="paper"
-                          type="button"
-                          onClick={() =>
-                            wrapAction(() => archiveQuest({ id: quest._id }), "Quest archived.")
-                          }
-                        >
-                          Archive
-                        </Button>
+                    )}
+                    id={quest._id}
+                    key={quest._id}
+                  >
+                    <div className="space-y-4">
+                      <p className="font-display text-3xl text-[var(--ink)]">{quest.name}</p>
+                      <div className="grid grid-cols-2 gap-3">
+                        <AdminSummaryField
+                          label="Point Type"
+                          value={pointTypeNameById.get(quest.pointTypeId) ?? "Unknown"}
+                        />
+                        <AdminSummaryField label="Reward" value={`${quest.rewardPoints} pts`} />
                       </div>
-                    </form>
+                    </div>
                   </SortableAdminCard>
                 ))}
               </div>
@@ -512,63 +522,32 @@ export function ParentPage() {
             <SortableContext items={ticketSort.orderedIds} strategy={verticalListSortingStrategy}>
               <div className="space-y-5">
                 {orderedTickets.map((ticket) => (
-                  <SortableAdminCard id={ticket._id} key={ticket._id} title={`Drag to reorder ${ticket.name}`}>
-                    <form
-                      className="grid grid-cols-2 gap-4 md:grid-cols-4"
-                      onSubmit={(event) => {
-                        event.preventDefault();
-                        const formData = new FormData(event.currentTarget);
-                        void wrapAction(
-                          () =>
-                            saveTicket({
-                              id: ticket._id,
-                              name: readString(formData, "name"),
-                              pointTypeId: readString(formData, "pointTypeId") as Id<"pointTypes">,
-                              costPoints: readNumber(formData, "costPoints"),
-                              ticketKind: "generic",
-                              isActive: true,
-                            }),
-                          "Ticket updated.",
-                        );
-                      }}
-                    >
-                      <AdminInputField
-                        className="col-span-2 md:col-span-2"
-                        defaultValue={ticket.name}
-                        label="Name"
-                        name="name"
-                        required
+                  <SortableAdminCard
+                    actionMenu={(
+                      <AdminCardMenu
+                        label={ticket.name}
+                        onArchive={() =>
+                          wrapAction(
+                            () => archiveTicket({ id: ticket._id }),
+                            "Ticket archived.",
+                          )
+                        }
+                        onEdit={() => openEditModal({ tab: "tickets", id: ticket._id })}
                       />
-                      <AdminSelectField
-                        defaultValue={ticket.pointTypeId}
-                        label="Point Type"
-                        name="pointTypeId"
-                        options={pointTypeOptions}
-                      />
-                      <AdminInputField
-                        defaultValue={ticket.costPoints}
-                        label="Cost"
-                        min="1"
-                        name="costPoints"
-                        required
-                        type="number"
-                      />
-                      <div className="col-span-2 flex gap-3 md:col-span-4 md:justify-end">
-                        <Button type="submit">Save</Button>
-                        <Button
-                          color="paper"
-                          type="button"
-                          onClick={() =>
-                            wrapAction(
-                              () => archiveTicket({ id: ticket._id }),
-                              "Ticket archived.",
-                            )
-                          }
-                        >
-                          Archive
-                        </Button>
+                    )}
+                    id={ticket._id}
+                    key={ticket._id}
+                  >
+                    <div className="space-y-4">
+                      <p className="font-display text-3xl text-[var(--ink)]">{ticket.name}</p>
+                      <div className="grid grid-cols-2 gap-3">
+                        <AdminSummaryField
+                          label="Point Type"
+                          value={pointTypeNameById.get(ticket.pointTypeId) ?? "Unknown"}
+                        />
+                        <AdminSummaryField label="Cost" value={`${ticket.costPoints} pts`} />
                       </div>
-                    </form>
+                    </div>
                   </SortableAdminCard>
                 ))}
               </div>
@@ -760,19 +739,70 @@ export function ParentPage() {
       {createModalTab ? (
         <FloatingCreateButton
           label={getCreateModalLabel(createModalTab)}
-          onClick={() => setIsCreateModalOpen(true)}
+          onClick={openCreateModal}
         />
       ) : null}
 
       {createModalTab && isCreateModalOpen ? (
-        <CreateItemModal
+        <ItemEditorModal
           createTab={createModalTab}
           defaultPointTypeId={defaultPointTypeId}
+          mode="create"
           onClose={() => setIsCreateModalOpen(false)}
-          onPointTypeCreate={handlePointTypeCreate}
+          onPointTypeSubmit={(event) => handlePointTypeSubmit(event)}
           pointTypeOptions={pointTypeOptions}
-          onQuestCreate={handleQuestCreate}
-          onTicketCreate={handleTicketCreate}
+          onQuestSubmit={(event) => handleQuestSubmit(event)}
+          onTicketSubmit={(event) => handleTicketSubmit(event)}
+        />
+      ) : null}
+
+      {editingPointType ? (
+        <ItemEditorModal
+          createTab="pointTypes"
+          defaultPointTypeId={defaultPointTypeId}
+          mode="edit"
+          onClose={() => setEditingItem(null)}
+          onPointTypeSubmit={(event) => handlePointTypeSubmit(event, editingPointType._id)}
+          pointTypeName={editingPointType.name}
+          pointTypeOptions={pointTypeOptions}
+          onQuestSubmit={(event) => handleQuestSubmit(event)}
+          onTicketSubmit={(event) => handleTicketSubmit(event)}
+        />
+      ) : null}
+
+      {editingQuest ? (
+        <ItemEditorModal
+          createTab="quests"
+          defaultPointTypeId={defaultPointTypeId}
+          mode="edit"
+          onClose={() => setEditingItem(null)}
+          onPointTypeSubmit={(event) => handlePointTypeSubmit(event)}
+          pointTypeOptions={pointTypeOptions}
+          questValues={{
+            name: editingQuest.name,
+            pointTypeId: editingQuest.pointTypeId,
+            rewardPoints: editingQuest.rewardPoints,
+          }}
+          onQuestSubmit={(event) => handleQuestSubmit(event, editingQuest._id)}
+          onTicketSubmit={(event) => handleTicketSubmit(event)}
+        />
+      ) : null}
+
+      {editingTicket ? (
+        <ItemEditorModal
+          createTab="tickets"
+          defaultPointTypeId={defaultPointTypeId}
+          mode="edit"
+          onClose={() => setEditingItem(null)}
+          onPointTypeSubmit={(event) => handlePointTypeSubmit(event)}
+          pointTypeOptions={pointTypeOptions}
+          ticketValues={{
+            name: editingTicket.name,
+            pointTypeId: editingTicket.pointTypeId,
+            costPoints: editingTicket.costPoints,
+          }}
+          onQuestSubmit={(event) => handleQuestSubmit(event)}
+          onTicketSubmit={(event) => handleTicketSubmit(event, editingTicket._id)}
         />
       ) : null}
     </ShellFrame>
@@ -795,21 +825,18 @@ function AdminFormCard({
 }
 
 function SortableAdminCard({
+  actionMenu,
   children,
-  headerContent,
   id,
-  title,
 }: {
+  actionMenu: ReactNode;
   children: ReactNode;
-  headerContent?: ReactNode;
   id: string;
-  title: string;
 }) {
   const {
     attributes,
     isDragging,
     listeners,
-    setActivatorNodeRef,
     setNodeRef,
     transform,
     transition,
@@ -823,50 +850,86 @@ function SortableAdminCard({
     <div ref={setNodeRef} style={style}>
       <Card
         as="section"
-        className={`p-5 transition duration-150 ${
+        className={`touch-pan-y cursor-grab select-none p-5 transition duration-150 active:cursor-grabbing ${
           isDragging ? "scale-[0.985] opacity-60" : "opacity-100"
         }`}
         tone="paper"
+        {...attributes}
+        {...listeners}
       >
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>{headerContent}</div>
-          <SortDragHandle
-            attributes={attributes}
-            listeners={listeners}
-            setHandleRef={setActivatorNodeRef}
-            title={title}
-          />
-        </div>
+        <div className="flex justify-end">{actionMenu}</div>
 
-        <div className="mt-4">{children}</div>
+        <div className="mt-3">{children}</div>
       </Card>
     </div>
   );
 }
 
-function SortDragHandle({
-  attributes,
-  listeners,
-  setHandleRef,
-  title,
+function AdminCardMenu({
+  label,
+  onArchive,
+  onEdit,
 }: {
-  attributes: ReturnType<typeof useSortable>["attributes"];
-  listeners: ReturnType<typeof useSortable>["listeners"];
-  setHandleRef: (element: HTMLButtonElement | null) => void;
-  title: string;
+  label: string;
+  onArchive: () => void;
+  onEdit: () => void;
+}) {
+  function stopMenuEvent(
+    event: ReactMouseEvent<HTMLButtonElement> | ReactPointerEvent<HTMLButtonElement>,
+  ) {
+    event.stopPropagation();
+  }
+
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <button
+          className="inline-flex size-10 items-center justify-center rounded-full border border-[var(--line)] bg-white/85 text-[var(--muted)] shadow-sm transition hover:bg-white"
+          onClick={stopMenuEvent}
+          onPointerDown={stopMenuEvent}
+          type="button"
+        >
+          <span className="sr-only">Open actions for {label}</span>
+          <MoreHorizontal aria-hidden="true" className="size-5" strokeWidth={2.25} />
+        </button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" onCloseAutoFocus={(event) => event.preventDefault()}>
+        <DropdownMenuItem
+          onSelect={(event) => {
+            event.preventDefault();
+            onEdit();
+          }}
+        >
+          Edit
+        </DropdownMenuItem>
+        <DropdownMenuItem
+          className="text-rose-600 focus:bg-rose-50 focus:text-rose-700"
+          onSelect={(event) => {
+            event.preventDefault();
+            onArchive();
+          }}
+        >
+          Archive
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+function AdminSummaryField({
+  label,
+  value,
+}: {
+  label: string;
+  value: string;
 }) {
   return (
-    <button
-      className="inline-flex size-10 touch-none cursor-grab select-none items-center justify-center rounded-full border border-[var(--line)] bg-white/80 text-[var(--muted)] shadow-sm transition hover:bg-white active:cursor-grabbing"
-      ref={setHandleRef}
-      title={title}
-      type="button"
-      {...attributes}
-      {...listeners}
-    >
-      <span className="sr-only">{title}</span>
-      <GripVertical aria-hidden="true" className="size-[18px]" strokeWidth={2.25} />
-    </button>
+    <div className="rounded-[1.35rem] border border-[rgba(61,64,91,0.12)] bg-white/72 px-4 py-3 shadow-[inset_0_1px_0_rgba(255,255,255,0.55)]">
+      <p className="text-[11px] font-black uppercase tracking-[0.18em] text-[var(--muted)]">
+        {label}
+      </p>
+      <p className="mt-2 font-display text-2xl text-[var(--ink)]">{value}</p>
+    </div>
   );
 }
 
@@ -896,22 +959,42 @@ function FloatingCreateButton({
   );
 }
 
-function CreateItemModal({
+type QuestEditorValues = {
+  name: string;
+  pointTypeId: string;
+  rewardPoints: number;
+};
+
+type TicketEditorValues = {
+  name: string;
+  pointTypeId: string;
+  costPoints: number;
+};
+
+function ItemEditorModal({
   createTab,
   defaultPointTypeId,
+  mode,
   onClose,
-  onPointTypeCreate,
+  onPointTypeSubmit,
+  pointTypeName,
   pointTypeOptions,
-  onQuestCreate,
-  onTicketCreate,
+  questValues,
+  onQuestSubmit,
+  ticketValues,
+  onTicketSubmit,
 }: {
   createTab: CreateModalTab;
   defaultPointTypeId: Id<"pointTypes"> | undefined;
+  mode: "create" | "edit";
   onClose: () => void;
-  onPointTypeCreate: (event: FormEvent<HTMLFormElement>) => Promise<void>;
+  onPointTypeSubmit: (event: FormEvent<HTMLFormElement>) => Promise<void>;
+  pointTypeName?: string;
   pointTypeOptions: FormSelectOption[];
-  onQuestCreate: (event: FormEvent<HTMLFormElement>) => Promise<void>;
-  onTicketCreate: (event: FormEvent<HTMLFormElement>) => Promise<void>;
+  questValues?: QuestEditorValues;
+  onQuestSubmit: (event: FormEvent<HTMLFormElement>) => Promise<void>;
+  ticketValues?: TicketEditorValues;
+  onTicketSubmit: (event: FormEvent<HTMLFormElement>) => Promise<void>;
 }) {
   const canAssignPointType = pointTypeOptions.length > 0;
 
@@ -923,14 +1006,15 @@ function CreateItemModal({
     }}>
       <DialogContent aria-describedby={undefined}>
         <DialogHeader>
-          <DialogTitle>{getCreateModalTitle(createTab)}</DialogTitle>
+          <DialogTitle>{getItemEditorTitle(createTab, mode)}</DialogTitle>
         </DialogHeader>
 
         <div className="relative">
           {createTab === "pointTypes" ? (
-            <form className="grid gap-4" onSubmit={onPointTypeCreate}>
+            <form className="grid gap-4" onSubmit={onPointTypeSubmit}>
               <AdminInputField
                 autoFocus
+                defaultValue={pointTypeName}
                 label="Name"
                 name="name"
                 placeholder="Chores"
@@ -940,23 +1024,24 @@ function CreateItemModal({
                 <Button color="paper" onClick={onClose} type="button">
                   Cancel
                 </Button>
-                <Button type="submit">Create Point Type</Button>
+                <Button type="submit">{getItemEditorSubmitLabel(createTab, mode)}</Button>
               </div>
             </form>
           ) : null}
 
           {createTab === "quests" ? (
-            <form className="grid grid-cols-2 gap-4 md:grid-cols-4" onSubmit={onQuestCreate}>
+            <form className="grid grid-cols-2 gap-4 md:grid-cols-4" onSubmit={onQuestSubmit}>
               <AdminInputField
                 autoFocus
                 className="col-span-2 md:col-span-2"
+                defaultValue={questValues?.name}
                 label="Name"
                 name="name"
                 placeholder="Water the plants"
                 required
               />
               <AdminSelectField
-                defaultValue={defaultPointTypeId}
+                defaultValue={questValues?.pointTypeId ?? defaultPointTypeId}
                 disabled={!canAssignPointType}
                 label="Point Type"
                 name="pointTypeId"
@@ -964,7 +1049,7 @@ function CreateItemModal({
                 placeholder="Add a point type first"
               />
               <AdminInputField
-                defaultValue="3"
+                defaultValue={questValues?.rewardPoints ?? 3}
                 label="Reward"
                 min="1"
                 name="rewardPoints"
@@ -981,24 +1066,25 @@ function CreateItemModal({
                   Cancel
                 </Button>
                 <Button disabled={!canAssignPointType} type="submit">
-                  Create Quest
+                  {getItemEditorSubmitLabel(createTab, mode)}
                 </Button>
               </div>
             </form>
           ) : null}
 
           {createTab === "tickets" ? (
-            <form className="grid grid-cols-2 gap-4 md:grid-cols-4" onSubmit={onTicketCreate}>
+            <form className="grid grid-cols-2 gap-4 md:grid-cols-4" onSubmit={onTicketSubmit}>
               <AdminInputField
                 autoFocus
                 className="col-span-2 md:col-span-2"
+                defaultValue={ticketValues?.name}
                 label="Name"
                 name="name"
                 placeholder="Pick the movie tonight"
                 required
               />
               <AdminSelectField
-                defaultValue={defaultPointTypeId}
+                defaultValue={ticketValues?.pointTypeId ?? defaultPointTypeId}
                 disabled={!canAssignPointType}
                 label="Point Type"
                 name="pointTypeId"
@@ -1006,7 +1092,7 @@ function CreateItemModal({
                 placeholder="Add a point type first"
               />
               <AdminInputField
-                defaultValue="5"
+                defaultValue={ticketValues?.costPoints ?? 5}
                 label="Cost"
                 min="1"
                 name="costPoints"
@@ -1023,7 +1109,7 @@ function CreateItemModal({
                   Cancel
                 </Button>
                 <Button disabled={!canAssignPointType} type="submit">
-                  Create Ticket
+                  {getItemEditorSubmitLabel(createTab, mode)}
                 </Button>
               </div>
             </form>
@@ -1254,7 +1340,39 @@ function getCreateModalTab(tab: ParentTab): CreateModalTab | null {
   return null;
 }
 
-function getCreateModalTitle(tab: CreateModalTab) {
+function getItemEditorTitle(
+  tab: CreateModalTab,
+  mode: "create" | "edit",
+) {
+  const action = mode === "create" ? "Create" : "Edit";
+
+  if (tab === "pointTypes") {
+    return `${action} Point Type`;
+  }
+
+  if (tab === "quests") {
+    return `${action} Quest`;
+  }
+
+  return `${action} Ticket`;
+}
+
+function getItemEditorSubmitLabel(
+  tab: CreateModalTab,
+  mode: "create" | "edit",
+) {
+  if (mode === "edit") {
+    if (tab === "pointTypes") {
+      return "Save Point Type";
+    }
+
+    if (tab === "quests") {
+      return "Save Quest";
+    }
+
+    return "Save Ticket";
+  }
+
   if (tab === "pointTypes") {
     return "Create Point Type";
   }
