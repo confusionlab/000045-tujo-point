@@ -90,7 +90,7 @@ export function ChildPage() {
             {data.pointTypes.map((pointType) => (
               <div
                 key={pointType._id}
-                className={`rounded-[2rem] bg-gradient-to-br p-5 ${themeClasses(pointType.themeKey)}`}
+                className="sand-card sand-card--dark rounded-[2rem] p-5 text-[var(--ink)]"
               >
                 <p className="text-xl font-black uppercase tracking-[0.15em]">
                   {pointType.name}

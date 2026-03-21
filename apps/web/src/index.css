@@ -9,10 +9,13 @@
 :root {
   --paper: #fffaf0;
   --cream: #f8efe0;
+  --sand-light: #eadbc4;
+  --sand-dark: #d6bea0;
   --line: rgba(79, 58, 42, 0.12);
   --ink: #4b3d34;
   --muted: #7d6b5c;
   --gold: #f0ab00;
+  --paper-texture: url("/paper.webp");
 }
 
 * {
@@ -200,9 +203,32 @@ code {
 }
 
 .paper-panel {
-  background:
-    linear-gradient(135deg, rgba(255, 255, 255, 0.88), rgba(248, 239, 224, 0.95)),
-    radial-gradient(circle at 30% 10%, rgba(255, 255, 255, 0.8), transparent 25%);
+  background-color: var(--sand-light);
+  background-image:
+    linear-gradient(rgba(255, 255, 255, 0.14), rgba(255, 255, 255, 0.14)),
+    var(--paper-texture);
+  background-repeat: repeat;
+  background-size: auto, 220px 220px;
+  background-blend-mode: soft-light, multiply;
+}
+
+.sand-card {
+  border: 1px solid rgba(98, 76, 57, 0.12);
+  background-color: var(--sand-light);
+  background-image:
+    linear-gradient(rgba(255, 255, 255, 0.16), rgba(255, 255, 255, 0.16)),
+    var(--paper-texture);
+  background-repeat: repeat;
+  background-size: auto, 220px 220px;
+  background-blend-mode: soft-light, multiply;
+  box-shadow:
+    0 10px 0 rgba(123, 95, 69, 0.22),
+    0 18px 28px rgba(95, 72, 54, 0.12),
+    inset 0 1px 0 rgba(255, 255, 255, 0.45);
+}
+
+.sand-card--dark {
+  background-color: var(--sand-dark);
 }
 
 .admin-field {
