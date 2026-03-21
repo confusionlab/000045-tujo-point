@@ -11,6 +11,17 @@
       content="TuJo Point: a child-facing quests and tickets PWA with a parent admin view and screen time controls."
     />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <script>
+      (() => {
+        const manifestLink = document.createElement('link')
+        manifestLink.id = 'app-manifest'
+        manifestLink.rel = 'manifest'
+        manifestLink.href = window.location.pathname.startsWith('/parent')
+          ? '/manifest-parent.webmanifest'
+          : '/manifest-child.webmanifest'
+        document.head.appendChild(manifestLink)
+      })()
+    </script>
     <title>TuJo Point</title>
   </head>
   <body>

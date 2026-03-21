@@ -15,6 +15,7 @@ export default defineConfig({
     tailwindcss(),
     VitePWA({
       registerType: 'autoUpdate',
+      manifest: false,
       includeAssets: [
         'Ticket.png',
         'Ticket.webp',
@@ -78,30 +79,6 @@ export default defineConfig({
                 maxAgeSeconds: 60 * 60 * 24 * 365,
               },
             },
-          },
-        ],
-      },
-      manifest: {
-        name: 'TuJo Point',
-        short_name: 'TuJo Point',
-        description:
-          'A playful family point board for quests, tickets, and screen time.',
-        start_url: '/tutu',
-        display: 'standalone',
-        background_color: '#fcfaf3',
-        theme_color: '#f0ab00',
-        icons: [
-          {
-            src: '/pwa-192x192.png',
-            sizes: '192x192',
-            type: 'image/png',
-            purpose: 'any',
-          },
-          {
-            src: '/pwa-512x512.png',
-            sizes: '512x512',
-            type: 'image/png',
-            purpose: 'any',
           },
         ],
       },

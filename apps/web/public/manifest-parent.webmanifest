@@ -1,0 +1,25 @@
+{
+  "id": "/parent",
+  "name": "TuJo Point",
+  "short_name": "TuJo Point",
+  "description": "A playful family point board for quests, tickets, and screen time.",
+  "start_url": "/parent",
+  "scope": "/parent",
+  "display": "standalone",
+  "background_color": "#fcfaf3",
+  "theme_color": "#f0ab00",
+  "icons": [
+    {
+      "src": "/pwa-192x192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/pwa-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
+}

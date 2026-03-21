@@ -1,8 +1,9 @@
 import { useMutation } from "convex/react";
 import { useEffect, useRef, useState } from "react";
-import { Navigate, Route, Routes } from "react-router-dom";
+import { Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { api } from "@convex/_generated/api";
 import { Card, FlashBanner, MascotMark } from "@/components/ui";
+import { syncRouteManifest } from "@/lib/pwa";
 import { ChildPage } from "@/routes/ChildPage";
 import { ParentPage } from "@/routes/ParentPage";
 
@@ -18,6 +19,7 @@ function BootstrappedRoutes() {
   const ensureSeedData = useMutation(api.bootstrap.ensureSeedData);
   const attempted = useRef(false);
   const [seedError, setSeedError] = useState<string | null>(null);
+  const location = useLocation();
 
   useEffect(() => {
     if (attempted.current) {
@@ -31,6 +33,10 @@ function BootstrappedRoutes() {
         setSeedError(error instanceof Error ? error.message : "Seed failed");
       });
   }, [ensureSeedData]);
+
+  useEffect(() => {
+    syncRouteManifest(location.pathname);
+  }, [location.pathname]);
 
   return (
     <>
