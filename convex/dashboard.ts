@@ -14,7 +14,10 @@ async function getLastUsageReportedAt(
     recentLocalDateKeys.map((localDate) =>
       ctx.db
         .query("screenTimeUsageBuckets")
-        .withIndex("by_target_localDate_bucket", (q) =>
+        // Activity should follow the most recently received usage update,
+        // not the newest bucket window, because delayed/offline syncs can
+        // land on older buckets while active time is still increasing.
+        .withIndex("by_target_localDate_receivedAt", (q) =>
           q.eq("target", target).eq("localDate", localDate),
         )
         .order("desc")

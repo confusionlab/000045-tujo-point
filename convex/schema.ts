@@ -106,5 +106,7 @@ export default defineSchema({
     bucketKey: v.string(),
     seconds: v.number(),
     receivedAt: v.number(),
-  }).index("by_target_localDate_bucket", ["target", "localDate", "bucketKey"]),
+  })
+    .index("by_target_localDate_bucket", ["target", "localDate", "bucketKey"])
+    .index("by_target_localDate_receivedAt", ["target", "localDate", "receivedAt"]),
 });
