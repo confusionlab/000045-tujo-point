@@ -402,105 +402,106 @@ export function ParentPage({ view }: { view: ParentView }) {
 
   return (
     <ShellFrame>
-      {flash?.tone === "error" ? (
-        <FlashBanner message={flash.message} tone={flash.tone} />
-      ) : null}
-
-      <div className="mb-6">
-        {isHomeView ? (
-          <div className="flex justify-end">
-            <Button
-              aria-label="Open parent settings"
-              className="size-10 shrink-0"
-              color="paper"
-              iconOnly
-              onClick={() => {
-                closeEditorModals();
-                navigate("/parent/settings");
-              }}
-              size="sm"
-              type="button"
-            >
-              <Settings2 aria-hidden="true" className="ui-button__icon" />
-            </Button>
-          </div>
+      <div className="flex min-h-[calc(100dvh-3rem)] flex-col">
+        {flash?.tone === "error" ? (
+          <FlashBanner message={flash.message} tone={flash.tone} />
         ) : null}
 
-        {isSettingsView ? (
-          <ParentSettingsTabs
-            currentView={view}
-            onBack={() => {
-              closeEditorModals();
-              navigate("/parent");
-            }}
-            onNavigate={(pathname) => {
-              closeEditorModals();
-              navigate(pathname);
-            }}
-          />
-        ) : null}
-      </div>
-
-      {isHomeView ? (
-        <div className="space-y-4">
-          {pendingRequests.length > 0 ? (
-            pendingRequests.map((request) => (
-              <Card
-                key={request._id}
-                className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between"
-                padding="md"
-                tone="paper"
+        <div className="mb-6">
+          {isHomeView ? (
+            <div className="flex justify-end">
+              <Button
+                aria-label="Open parent settings"
+                className="size-10 shrink-0"
+                color="paper"
+                iconOnly
+                onClick={() => {
+                  closeEditorModals();
+                  navigate("/parent/settings");
+                }}
+                size="sm"
+                type="button"
               >
-                <div>
-                  <p className="font-display text-3xl text-[var(--ink)]">
-                    {request.questNameSnapshot}
-                  </p>
-                  <p className="text-sm font-semibold text-[var(--muted)]">
-                    +{request.rewardPointsSnapshot} {request.pointTypeNameSnapshot} points · requested{" "}
-                    {formatTimestamp(request.requestedAt)}
-                  </p>
-                </div>
-                <div className="flex gap-3">
-                  <Button
-                    onClick={() =>
-                      wrapAction(
-                        () => approveRequest({ requestId: request._id }),
-                        "Quest approved.",
-                      )
-                    }
-                    size="sm"
-                  >
-                    Approve
-                  </Button>
-                  <Button
-                    color="danger"
-                    onClick={() =>
-                      wrapAction(
-                        () => rejectRequest({ requestId: request._id }),
-                        "Quest rejected.",
-                      )
-                    }
-                    size="sm"
-                  >
-                    Reject
-                  </Button>
-                </div>
-              </Card>
-            ))
+                <Settings2 aria-hidden="true" className="ui-button__icon" />
+              </Button>
+            </div>
+          ) : null}
+
+          {isSettingsView ? (
+            <ParentSettingsTabs
+              currentView={view}
+              onBack={() => {
+                closeEditorModals();
+                navigate("/parent");
+              }}
+              onNavigate={(pathname) => {
+                closeEditorModals();
+                navigate(pathname);
+              }}
+            />
+          ) : null}
+        </div>
+
+        {isHomeView ? (
+          pendingRequests.length > 0 ? (
+            <div className="space-y-4">
+              {pendingRequests.map((request) => (
+                <Card
+                  key={request._id}
+                  className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between"
+                  padding="md"
+                  tone="paper"
+                >
+                  <div>
+                    <p className="font-display text-3xl text-[var(--ink)]">
+                      {request.questNameSnapshot}
+                    </p>
+                    <p className="text-sm font-semibold text-[var(--muted)]">
+                      +{request.rewardPointsSnapshot} {request.pointTypeNameSnapshot} points · requested{" "}
+                      {formatTimestamp(request.requestedAt)}
+                    </p>
+                  </div>
+                  <div className="flex gap-3">
+                    <Button
+                      onClick={() =>
+                        wrapAction(
+                          () => approveRequest({ requestId: request._id }),
+                          "Quest approved.",
+                        )
+                      }
+                      size="sm"
+                    >
+                      Approve
+                    </Button>
+                    <Button
+                      color="danger"
+                      onClick={() =>
+                        wrapAction(
+                          () => rejectRequest({ requestId: request._id }),
+                          "Quest rejected.",
+                        )
+                      }
+                      size="sm"
+                    >
+                      Reject
+                    </Button>
+                  </div>
+                </Card>
+              ))}
+            </div>
           ) : (
-            <div className="flex min-h-[68vh] items-center justify-center">
+            <div className="flex flex-1 items-center justify-center">
               <img
                 alt="TuJo"
                 className="h-auto w-[min(20rem,58vw)] drop-shadow-[0_28px_60px_rgba(33,24,12,0.18)]"
                 src="/tujo-point.png"
               />
             </div>
-          )}
-        </div>
-      ) : null}
+          )
+        ) : null}
 
-      {view === "pointTypes" ? (
-        <div className="space-y-5">
+        {view === "pointTypes" ? (
+          <div className="space-y-5">
           <DndContext
             collisionDetection={closestCenter}
             onDragCancel={pointTypeSort.handleDragCancel}
@@ -540,12 +541,12 @@ export function ParentPage({ view }: { view: ParentView }) {
               </div>
             </SortableContext>
           </DndContext>
-        </div>
-      ) : null}
+          </div>
+        ) : null}
 
-      {view === "quests" ? (
-        orderedPointTypes.length > 0 ? (
-          <div className="space-y-8">
+        {view === "quests" ? (
+          orderedPointTypes.length > 0 ? (
+            <div className="space-y-8">
             {questGroups.map(({ items, pointType }) => (
               <PointTypeGroupedSortableSection
                 emptyLabel={`No quests in ${pointType.name} yet.`}
@@ -590,18 +591,18 @@ export function ParentPage({ view }: { view: ParentView }) {
                 title={pointType.name}
               />
             ))}
-          </div>
-        ) : (
-          <EmptyState
-            body="Add a point type first, then you can organize quests inside each category."
-            title="No point types yet"
-          />
-        )
-      ) : null}
+            </div>
+          ) : (
+            <EmptyState
+              body="Add a point type first, then you can organize quests inside each category."
+              title="No point types yet"
+            />
+          )
+        ) : null}
 
-      {view === "tickets" ? (
-        orderedPointTypes.length > 0 ? (
-          <div className="space-y-8">
+        {view === "tickets" ? (
+          orderedPointTypes.length > 0 ? (
+            <div className="space-y-8">
             {ticketGroups.map(({ items, pointType }) => (
               <PointTypeGroupedSortableSection
                 emptyLabel={`No tickets in ${pointType.name} yet.`}
@@ -649,17 +650,17 @@ export function ParentPage({ view }: { view: ParentView }) {
                 title={pointType.name}
               />
             ))}
-          </div>
-        ) : (
-          <EmptyState
-            body="Add a point type first, then you can organize tickets inside each category."
-            title="No point types yet"
-          />
-        )
-      ) : null}
+            </div>
+          ) : (
+            <EmptyState
+              body="Add a point type first, then you can organize tickets inside each category."
+              title="No point types yet"
+            />
+          )
+        ) : null}
 
-      {view === "screen" ? (
-        <div className="space-y-4">
+        {view === "screen" ? (
+          <div className="space-y-4">
           {data.screenTimePolicies.map((policy) => {
             const activeNow = isScreenTimeActiveNow(
               policy.lastUsageReportedAt,
@@ -754,100 +755,101 @@ export function ParentPage({ view }: { view: ParentView }) {
               </Card>
             );
           })}
-        </div>
-      ) : null}
+          </div>
+        ) : null}
 
-      {createModalTab ? (
-        <FloatingCreateButton
-          label={getCreateModalLabel(createModalTab)}
-          onClick={openCreateModal}
-        />
-      ) : null}
+        {createModalTab ? (
+          <FloatingCreateButton
+            label={getCreateModalLabel(createModalTab)}
+            onClick={openCreateModal}
+          />
+        ) : null}
 
-      {createModalTab && isCreateModalOpen ? (
-        <ItemEditorModal
-          createTab={createModalTab}
-          defaultPointTypeId={defaultPointTypeId}
-          mode="create"
-          onClose={() => setIsCreateModalOpen(false)}
-          onPointTypeSubmit={(event) => handlePointTypeSubmit(event)}
-          pointTypeOptions={pointTypeOptions}
-          onQuestSubmit={(event) => handleQuestSubmit(event)}
-          onTicketSubmit={(event) => handleTicketSubmit(event)}
-        />
-      ) : null}
+        {createModalTab && isCreateModalOpen ? (
+          <ItemEditorModal
+            createTab={createModalTab}
+            defaultPointTypeId={defaultPointTypeId}
+            mode="create"
+            onClose={() => setIsCreateModalOpen(false)}
+            onPointTypeSubmit={(event) => handlePointTypeSubmit(event)}
+            pointTypeOptions={pointTypeOptions}
+            onQuestSubmit={(event) => handleQuestSubmit(event)}
+            onTicketSubmit={(event) => handleTicketSubmit(event)}
+          />
+        ) : null}
 
-      {editingPointType ? (
-        <ItemEditorModal
-          createTab="pointTypes"
-          defaultPointTypeId={defaultPointTypeId}
-          mode="edit"
-          onClose={() => setEditingItem(null)}
-          onPointTypeSubmit={(event) => handlePointTypeSubmit(event, editingPointType._id)}
-          pointTypeName={editingPointType.name}
-          pointTypeOptions={pointTypeOptions}
-          onQuestSubmit={(event) => handleQuestSubmit(event)}
-          onTicketSubmit={(event) => handleTicketSubmit(event)}
-        />
-      ) : null}
+        {editingPointType ? (
+          <ItemEditorModal
+            createTab="pointTypes"
+            defaultPointTypeId={defaultPointTypeId}
+            mode="edit"
+            onClose={() => setEditingItem(null)}
+            onPointTypeSubmit={(event) => handlePointTypeSubmit(event, editingPointType._id)}
+            pointTypeName={editingPointType.name}
+            pointTypeOptions={pointTypeOptions}
+            onQuestSubmit={(event) => handleQuestSubmit(event)}
+            onTicketSubmit={(event) => handleTicketSubmit(event)}
+          />
+        ) : null}
 
-      {editingQuest ? (
-        <ItemEditorModal
-          createTab="quests"
-          defaultPointTypeId={defaultPointTypeId}
-          mode="edit"
-          onClose={() => setEditingItem(null)}
-          onPointTypeSubmit={(event) => handlePointTypeSubmit(event)}
-          pointTypeOptions={pointTypeOptions}
-          questValues={{
-            name: editingQuest.name,
-            pointTypeId: editingQuest.pointTypeId,
-            rewardPoints: editingQuest.rewardPoints,
-          }}
-          onQuestSubmit={(event) => handleQuestSubmit(event, editingQuest._id)}
-          onTicketSubmit={(event) => handleTicketSubmit(event)}
-        />
-      ) : null}
+        {editingQuest ? (
+          <ItemEditorModal
+            createTab="quests"
+            defaultPointTypeId={defaultPointTypeId}
+            mode="edit"
+            onClose={() => setEditingItem(null)}
+            onPointTypeSubmit={(event) => handlePointTypeSubmit(event)}
+            pointTypeOptions={pointTypeOptions}
+            questValues={{
+              name: editingQuest.name,
+              pointTypeId: editingQuest.pointTypeId,
+              rewardPoints: editingQuest.rewardPoints,
+            }}
+            onQuestSubmit={(event) => handleQuestSubmit(event, editingQuest._id)}
+            onTicketSubmit={(event) => handleTicketSubmit(event)}
+          />
+        ) : null}
 
-      {editingTicket ? (
-        <ItemEditorModal
-          createTab="tickets"
-          defaultPointTypeId={defaultPointTypeId}
-          mode="edit"
-          onClose={() => setEditingItem(null)}
-          onPointTypeSubmit={(event) => handlePointTypeSubmit(event)}
-          pointTypeOptions={pointTypeOptions}
-          ticketValues={{
-            name: editingTicket.name,
-            pointTypeId: editingTicket.pointTypeId,
-            costPoints: editingTicket.costPoints,
-          }}
-          onQuestSubmit={(event) => handleQuestSubmit(event)}
-          onTicketSubmit={(event) => handleTicketSubmit(event, editingTicket._id)}
-        />
-      ) : null}
+        {editingTicket ? (
+          <ItemEditorModal
+            createTab="tickets"
+            defaultPointTypeId={defaultPointTypeId}
+            mode="edit"
+            onClose={() => setEditingItem(null)}
+            onPointTypeSubmit={(event) => handlePointTypeSubmit(event)}
+            pointTypeOptions={pointTypeOptions}
+            ticketValues={{
+              name: editingTicket.name,
+              pointTypeId: editingTicket.pointTypeId,
+              costPoints: editingTicket.costPoints,
+            }}
+            onQuestSubmit={(event) => handleQuestSubmit(event)}
+            onTicketSubmit={(event) => handleTicketSubmit(event, editingTicket._id)}
+          />
+        ) : null}
 
-      {editingScreenPolicy ? (
-        <ScreenTimeEditorModal
-          onClose={() => setEditingItem(null)}
-          onSubmit={(event) => handleScreenTimeSubmit(event, editingScreenPolicy)}
-          policy={editingScreenPolicy}
-        />
-      ) : null}
+        {editingScreenPolicy ? (
+          <ScreenTimeEditorModal
+            onClose={() => setEditingItem(null)}
+            onSubmit={(event) => handleScreenTimeSubmit(event, editingScreenPolicy)}
+            policy={editingScreenPolicy}
+          />
+        ) : null}
 
-      {manualGrantDialog ? (
-        <ManualScreenTimeGrantModal
-          displayName={manualGrantDialog.displayName}
-          minutes={MANUAL_SCREEN_TIME_MINUTES}
-          onClose={() => setManualGrantDialog(null)}
-          onConfirm={() =>
-            handleManualGrantConfirm(
-              manualGrantDialog.target,
-              manualGrantDialog.displayName,
-            )
-          }
-        />
-      ) : null}
+        {manualGrantDialog ? (
+          <ManualScreenTimeGrantModal
+            displayName={manualGrantDialog.displayName}
+            minutes={MANUAL_SCREEN_TIME_MINUTES}
+            onClose={() => setManualGrantDialog(null)}
+            onConfirm={() =>
+              handleManualGrantConfirm(
+                manualGrantDialog.target,
+                manualGrantDialog.displayName,
+              )
+            }
+          />
+        ) : null}
+      </div>
     </ShellFrame>
   );
 }
