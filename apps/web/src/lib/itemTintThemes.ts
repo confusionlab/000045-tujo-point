@@ -1,0 +1,138 @@
+import type { CSSProperties } from "react";
+
+const ITEM_TINT_COLORS = [
+  "#e07a5f",
+  "#3d405b",
+  "#81b29a",
+  "#f2cc8f",
+] as const;
+
+type ItemTintColor = (typeof ITEM_TINT_COLORS)[number];
+
+type ItemTintThemeConfig = {
+  accent: string;
+  border: string;
+  face: string;
+  wash: string;
+  buttonBase: string;
+  buttonFace: string;
+  buttonHighlight: string;
+  buttonShadow: string;
+  buttonSpinnerTrack: string;
+  buttonText: string;
+};
+
+type ItemCardStyle = CSSProperties & {
+  "--item-card-border": string;
+  "--item-card-face": string;
+  "--item-card-wash": string;
+};
+
+type ItemButtonStyle = CSSProperties & {
+  "--button-base": string;
+  "--button-border": string;
+  "--button-face": string;
+  "--button-highlight": string;
+  "--button-shadow-ambient": string;
+  "--button-spinner-track": string;
+  "--button-text": string;
+};
+
+export type ItemTintTheme = {
+  accent: string;
+  buttonStyle: ItemButtonStyle;
+  cardStyle: ItemCardStyle;
+};
+
+const ITEM_TINT_THEME_CONFIG: Record<ItemTintColor, ItemTintThemeConfig> = {
+  "#e07a5f": {
+    accent: "#c96448",
+    border: "rgba(224, 122, 95, 0.28)",
+    face: "#f4ddd6",
+    wash: "rgba(255, 255, 255, 0.18)",
+    buttonBase: "#bf6a51",
+    buttonFace: "#efc8bc",
+    buttonHighlight: "rgba(255, 255, 255, 0.42)",
+    buttonShadow: "rgba(224, 122, 95, 0.18)",
+    buttonSpinnerTrack: "rgba(201, 100, 72, 0.16)",
+    buttonText: "#9a4b37",
+  },
+  "#3d405b": {
+    accent: "#3d405b",
+    border: "rgba(61, 64, 91, 0.24)",
+    face: "#dee1eb",
+    wash: "rgba(255, 255, 255, 0.16)",
+    buttonBase: "#585c79",
+    buttonFace: "#d0d4e5",
+    buttonHighlight: "rgba(255, 255, 255, 0.38)",
+    buttonShadow: "rgba(61, 64, 91, 0.16)",
+    buttonSpinnerTrack: "rgba(61, 64, 91, 0.14)",
+    buttonText: "#3d405b",
+  },
+  "#81b29a": {
+    accent: "#5f8d76",
+    border: "rgba(129, 178, 154, 0.28)",
+    face: "#dbe9e1",
+    wash: "rgba(255, 255, 255, 0.18)",
+    buttonBase: "#739f89",
+    buttonFace: "#cae0d5",
+    buttonHighlight: "rgba(255, 255, 255, 0.4)",
+    buttonShadow: "rgba(129, 178, 154, 0.18)",
+    buttonSpinnerTrack: "rgba(95, 141, 118, 0.14)",
+    buttonText: "#4f7461",
+  },
+  "#f2cc8f": {
+    accent: "#ad8343",
+    border: "rgba(242, 204, 143, 0.32)",
+    face: "#f5e7cc",
+    wash: "rgba(255, 255, 255, 0.2)",
+    buttonBase: "#d5ac70",
+    buttonFace: "#f1debb",
+    buttonHighlight: "rgba(255, 255, 255, 0.44)",
+    buttonShadow: "rgba(173, 131, 67, 0.16)",
+    buttonSpinnerTrack: "rgba(173, 131, 67, 0.14)",
+    buttonText: "#8b6731",
+  },
+};
+
+export function getItemTintTheme(
+  tintColor: string | null | undefined,
+  fallbackSeed: string,
+): ItemTintTheme {
+  const resolvedTintColor = isItemTintColor(tintColor)
+    ? tintColor
+    : ITEM_TINT_COLORS[stablePaletteOffset(fallbackSeed) % ITEM_TINT_COLORS.length];
+  const config = ITEM_TINT_THEME_CONFIG[resolvedTintColor];
+
+  return {
+    accent: config.accent,
+    buttonStyle: {
+      "--button-base": config.buttonBase,
+      "--button-border": config.border,
+      "--button-face": config.buttonFace,
+      "--button-highlight": config.buttonHighlight,
+      "--button-shadow-ambient": config.buttonShadow,
+      "--button-spinner-track": config.buttonSpinnerTrack,
+      "--button-text": config.buttonText,
+    },
+    cardStyle: {
+      "--item-card-border": config.border,
+      "--item-card-face": config.face,
+      "--item-card-wash": config.wash,
+    },
+  };
+}
+
+function isItemTintColor(value: string | null | undefined): value is ItemTintColor {
+  return value !== undefined && value !== null && ITEM_TINT_COLORS.includes(value as ItemTintColor);
+}
+
+function stablePaletteOffset(seed: string) {
+  let hash = 0;
+
+  for (const char of seed) {
+    hash = (hash * 31 + char.charCodeAt(0)) % 2147483647;
+  }
+
+  return Math.abs(hash);
+}

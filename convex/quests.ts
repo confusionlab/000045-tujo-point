@@ -1,5 +1,6 @@
 import { v } from "convex/values";
 import { mutation } from "./_generated/server";
+import { pickRandomTintColor } from "./lib/tintColors";
 
 export const upsert = mutation({
   args: {
@@ -12,8 +13,14 @@ export const upsert = mutation({
   },
   handler: async (ctx, args) => {
     if (args.id) {
+      const existing = await ctx.db.get(args.id);
+      if (!existing) {
+        throw new Error("quest_not_found");
+      }
+
       await ctx.db.patch(args.id, {
         name: args.name,
+        tintColor: existing.tintColor ?? pickRandomTintColor(),
         pointTypeId: args.pointTypeId,
         rewardPoints: args.rewardPoints,
         sortOrder: args.sortOrder,
@@ -24,6 +31,7 @@ export const upsert = mutation({
 
     return await ctx.db.insert("quests", {
       name: args.name,
+      tintColor: pickRandomTintColor(),
       pointTypeId: args.pointTypeId,
       rewardPoints: args.rewardPoints,
       sortOrder: args.sortOrder,

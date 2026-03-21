@@ -6,6 +6,7 @@ import {
   screenTargetValidator,
   sourceTypeValidator,
   themeKeyValidator,
+  tintColorValidator,
   ticketKindValidator,
 } from "./constants";
 
@@ -21,6 +22,7 @@ export default defineSchema({
   quests: defineTable({
     seedKey: v.optional(v.string()),
     name: v.string(),
+    tintColor: v.optional(tintColorValidator),
     pointTypeId: v.id("pointTypes"),
     rewardPoints: v.number(),
     sortOrder: v.number(),
@@ -32,6 +34,7 @@ export default defineSchema({
   tickets: defineTable({
     seedKey: v.optional(v.string()),
     name: v.string(),
+    tintColor: v.optional(tintColorValidator),
     pointTypeId: v.id("pointTypes"),
     costPoints: v.number(),
     ticketKind: ticketKindValidator,

@@ -3,6 +3,14 @@ import { v } from "convex/values";
 export const screenTargets = ["youtube", "geometry_dash"] as const;
 export type ScreenTarget = (typeof screenTargets)[number];
 
+export const tintColors = [
+  "#e07a5f",
+  "#3d405b",
+  "#81b29a",
+  "#f2cc8f",
+] as const;
+export type TintColor = (typeof tintColors)[number];
+
 export const themeKeys = [
   "amber",
   "olive",
@@ -23,6 +31,13 @@ export const themeKeyValidator = v.union(
   v.literal("periwinkle"),
   v.literal("rose"),
   v.literal("mocha"),
+);
+
+export const tintColorValidator = v.union(
+  v.literal("#e07a5f"),
+  v.literal("#3d405b"),
+  v.literal("#81b29a"),
+  v.literal("#f2cc8f"),
 );
 
 export const ticketKindValidator = v.union(

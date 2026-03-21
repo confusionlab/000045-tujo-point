@@ -1,6 +1,7 @@
 import { v } from "convex/values";
 import { mutation } from "./_generated/server";
 import { screenTargetValidator, ticketKindValidator } from "./constants";
+import { pickRandomTintColor } from "./lib/tintColors";
 import { purchaseExtension } from "./lib/screenTimeServer";
 import { buildBalanceMap } from "./lib/state";
 
@@ -18,8 +19,14 @@ export const upsert = mutation({
   },
   handler: async (ctx, args) => {
     if (args.id) {
+      const existing = await ctx.db.get(args.id);
+      if (!existing) {
+        throw new Error("ticket_not_found");
+      }
+
       await ctx.db.patch(args.id, {
         name: args.name,
+        tintColor: existing.tintColor ?? pickRandomTintColor(),
         pointTypeId: args.pointTypeId,
         costPoints: args.costPoints,
         ticketKind: args.ticketKind,
@@ -33,6 +40,7 @@ export const upsert = mutation({
 
     return await ctx.db.insert("tickets", {
       name: args.name,
+      tintColor: pickRandomTintColor(),
       pointTypeId: args.pointTypeId,
       costPoints: args.costPoints,
       ticketKind: args.ticketKind,

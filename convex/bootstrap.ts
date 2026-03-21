@@ -1,6 +1,7 @@
 import { mutation } from "./_generated/server";
 import { DEFAULT_TIMEZONE } from "./constants";
 import { slugify } from "./lib/format";
+import { pickRandomTintColor } from "./lib/tintColors";
 
 const pointTypeSeeds = [
   { name: "Food", slug: "food", themeKey: "amber", sortOrder: 10 },
@@ -110,6 +111,7 @@ export const ensureSeedData = mutation({
       if (existing) {
         await ctx.db.patch(existing._id, {
           name: seed.name,
+          tintColor: existing.tintColor ?? pickRandomTintColor(),
           pointTypeId,
           rewardPoints: seed.rewardPoints,
           sortOrder: seed.sortOrder,
@@ -121,6 +123,7 @@ export const ensureSeedData = mutation({
       await ctx.db.insert("quests", {
         seedKey: seed.seedKey,
         name: seed.name,
+        tintColor: pickRandomTintColor(),
         pointTypeId,
         rewardPoints: seed.rewardPoints,
         sortOrder: seed.sortOrder,
@@ -142,6 +145,7 @@ export const ensureSeedData = mutation({
       if (existing) {
         await ctx.db.patch(existing._id, {
           name: seed.name,
+          tintColor: existing.tintColor ?? pickRandomTintColor(),
           pointTypeId,
           costPoints: seed.costPoints,
           ticketKind: seed.ticketKind,
@@ -156,6 +160,7 @@ export const ensureSeedData = mutation({
       await ctx.db.insert("tickets", {
         seedKey: seed.seedKey,
         name: seed.name,
+        tintColor: pickRandomTintColor(),
         pointTypeId,
         costPoints: seed.costPoints,
         ticketKind: seed.ticketKind,

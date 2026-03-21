@@ -1,5 +1,5 @@
 import { useMutation, useQuery } from "convex/react";
-import { useMemo, useState, type CSSProperties, type ReactNode } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { api } from "@convex/_generated/api";
 import type { Id } from "@convex/_generated/dataModel";
 import { SectionTabs, ShellFrame, Button, Card, FlashBanner, LoadingPanel, EmptyState } from "@/components/ui";
@@ -10,65 +10,9 @@ import {
   formatTimestamp,
   screenTargetLabel,
 } from "@/lib/formatters";
+import { getItemTintTheme } from "@/lib/itemTintThemes";
 
 type ChildSection = "points" | "tickets" | "quests" | "screenTime";
-
-const QUEST_CARD_PALETTES = [
-  {
-    accent: "#aa5d66",
-    border: "rgba(170, 93, 102, 0.24)",
-    face: "#f4d7d9",
-    wash: "rgba(255, 255, 255, 0.18)",
-  },
-  {
-    accent: "#b46d46",
-    border: "rgba(180, 109, 70, 0.24)",
-    face: "#f2decc",
-    wash: "rgba(255, 255, 255, 0.18)",
-  },
-  {
-    accent: "#a58b32",
-    border: "rgba(165, 139, 50, 0.24)",
-    face: "#efe4b7",
-    wash: "rgba(255, 255, 255, 0.2)",
-  },
-  {
-    accent: "#5f8c5d",
-    border: "rgba(95, 140, 93, 0.24)",
-    face: "#dce8c8",
-    wash: "rgba(255, 255, 255, 0.16)",
-  },
-  {
-    accent: "#5b8f97",
-    border: "rgba(91, 143, 151, 0.24)",
-    face: "#d3e8e6",
-    wash: "rgba(255, 255, 255, 0.16)",
-  },
-  {
-    accent: "#7b73b6",
-    border: "rgba(123, 115, 182, 0.24)",
-    face: "#dddaf2",
-    wash: "rgba(255, 255, 255, 0.18)",
-  },
-];
-
-type QuestCardTheme = {
-  accent: string;
-  buttonStyle: CSSProperties & {
-    "--button-base": string;
-    "--button-border": string;
-    "--button-face": string;
-    "--button-highlight": string;
-    "--button-shadow-ambient": string;
-    "--button-spinner-track": string;
-    "--button-text": string;
-  };
-  style: CSSProperties & {
-    "--quest-card-border": string;
-    "--quest-card-face": string;
-    "--quest-card-wash": string;
-  };
-};
 
 export function ChildPage() {
   const data = useQuery(api.dashboard.child, {});
@@ -229,9 +173,18 @@ export function ChildPage() {
                             ticket.screenTarget,
                           )
                         : ticket.name;
+                    const ticketTintTheme = getItemTintTheme(ticket.tintColor, String(ticket._id));
 
                     return (
-                      <Card as="article" key={ticket._id} padding="md" shadow="soft" tone="paper">
+                      <Card
+                        as="article"
+                        className="item-tint-card"
+                        key={ticket._id}
+                        padding="md"
+                        shadow="soft"
+                        style={ticketTintTheme.cardStyle}
+                        tone="paper"
+                      >
                         <div className="flex flex-col gap-4">
                           <div>
                             <p className="font-display text-3xl text-[var(--ink)]">{ticketLabel}</p>
@@ -246,9 +199,11 @@ export function ChildPage() {
                               </Button>
                             ) : (
                               <Button
+                                color="paper"
                                 loading={busyKey === ticket._id}
                                 onClick={() => handleTicketUse(ticket._id, ticketLabel)}
                                 size="sm"
+                                style={ticketTintTheme.buttonStyle}
                               >
                                 Use
                               </Button>
@@ -280,17 +235,17 @@ export function ChildPage() {
                 pointTypeName={group.pointType.name}
               >
                 {group.quests.length > 0 ? (
-                  group.quests.map((quest, index) => {
-                    const questCardTheme = getQuestCardTheme(index, group.pointType._id);
+                  group.quests.map((quest) => {
+                    const questTintTheme = getItemTintTheme(quest.tintColor, String(quest._id));
 
                     return (
                       <Card
                         as="article"
-                        className="quest-card"
+                        className="item-tint-card"
                         key={quest._id}
                         padding="md"
                         shadow="soft"
-                        style={questCardTheme.style}
+                        style={questTintTheme.cardStyle}
                         tone="paper"
                       >
                         <div className="flex flex-col gap-4">
@@ -298,7 +253,7 @@ export function ChildPage() {
                             <p className="font-display text-3xl text-[var(--ink)]">{quest.name}</p>
                             <p
                               className="text-sm font-black"
-                              style={{ color: questCardTheme.accent }}
+                              style={{ color: questTintTheme.accent }}
                             >
                               +{quest.rewardPoints}
                             </p>
@@ -322,7 +277,7 @@ export function ChildPage() {
                                 loading={busyKey === quest._id}
                                 onClick={() => handleQuestSubmit(quest._id)}
                                 size="sm"
-                                style={questCardTheme.buttonStyle}
+                                style={questTintTheme.buttonStyle}
                               >
                                 Done
                               </Button>
@@ -391,39 +346,6 @@ function formatScreenTimeProgress(
   const usedMinutes = Math.floor(activeUsedSeconds / 60);
   const totalMinutes = baseDailyMinutes + extraGrantedMinutes;
   return `${usedMinutes} / ${totalMinutes} min`;
-}
-
-function getQuestCardTheme(index: number, seed: string): QuestCardTheme {
-  const offset = stablePaletteOffset(seed);
-  const palette = QUEST_CARD_PALETTES[(index + offset) % QUEST_CARD_PALETTES.length];
-
-  return {
-    accent: palette.accent,
-    buttonStyle: {
-      "--button-base": palette.accent,
-      "--button-border": palette.border,
-      "--button-face": palette.face,
-      "--button-highlight": "rgba(255, 255, 255, 0.42)",
-      "--button-shadow-ambient": palette.border,
-      "--button-spinner-track": "rgba(75, 61, 52, 0.12)",
-      "--button-text": palette.accent,
-    },
-    style: {
-      "--quest-card-border": palette.border,
-      "--quest-card-face": palette.face,
-      "--quest-card-wash": palette.wash,
-    },
-  };
-}
-
-function stablePaletteOffset(seed: string) {
-  let hash = 0;
-
-  for (const char of seed) {
-    hash = (hash * 31 + char.charCodeAt(0)) % 2147483647;
-  }
-
-  return Math.abs(hash);
 }
 
 function CategoryColumn({
