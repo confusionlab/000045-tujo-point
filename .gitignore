@@ -10,5 +10,4 @@ apps/web/node_modules
 apps/geometry-dash/.build
 convex/_generated
 convex/.convex
-pnpm-lock.yaml
 .vercel
