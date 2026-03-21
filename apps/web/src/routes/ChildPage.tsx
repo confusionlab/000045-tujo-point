@@ -3,6 +3,7 @@ import { useMemo, useState, type ReactNode } from "react";
 import { api } from "@convex/_generated/api";
 import type { Id } from "@convex/_generated/dataModel";
 import { TicketCard } from "@/components/TicketCard";
+import { ThirtyDayBarChart } from "@/components/ThirtyDayBarChart";
 import { SectionTabs, ShellFrame, Button, Card, LoadingPanel, EmptyState } from "@/components/ui";
 import {
   formatDelta,
@@ -107,6 +108,10 @@ export function ChildPage() {
                   {pointType.name}
                 </p>
                 <p className="mt-2 font-display text-6xl">{pointType.balance}</p>
+                <ThirtyDayBarChart
+                  data={pointType.earningsLast30Days}
+                  themeKey={pointType.themeKey}
+                />
               </Card>
             ))}
           </div>
