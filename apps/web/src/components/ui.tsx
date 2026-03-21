@@ -1,4 +1,10 @@
 import type { ButtonHTMLAttributes, CSSProperties, HTMLAttributes, ReactNode } from "react";
+import {
+  getCardClassName,
+  type CardPadding,
+  type CardShadow,
+  type CardTone,
+} from "@/components/cardStyles";
 
 function cn(...parts: Array<string | false | null | undefined>) {
   return parts.filter(Boolean).join(" ");
@@ -6,10 +12,7 @@ function cn(...parts: Array<string | false | null | undefined>) {
 
 type ButtonColor = "gold" | "paper" | "ink" | "danger";
 type ButtonSize = "sm" | "lg";
-type CardTone = "panel" | "paper" | "sandDark" | "cream" | "soft";
-type CardPadding = "none" | "sm" | "md" | "lg";
 type CardElement = "article" | "div" | "section";
-type CardShadow = "default" | "soft" | "none";
 
 type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
   color?: ButtonColor;
@@ -178,29 +181,9 @@ export function Card({
   tone = "paper",
   ...props
 }: CardProps) {
-  const toneClass =
-    tone === "panel"
-      ? "ui-card--panel"
-      : tone === "paper"
-        ? "ui-card--paper"
-        : tone === "sandDark"
-          ? "ui-card--sand-dark"
-          : tone === "cream"
-            ? "ui-card--cream"
-            : "ui-card--soft";
-
   return (
     <Component
-      className={cn(
-        "ui-card",
-        toneClass,
-        shadow === "soft" && "ui-card--soft-shadow",
-        shadow === "none" && "ui-card--flat",
-        padding === "sm" && "p-4",
-        padding === "md" && "p-5",
-        padding === "lg" && "p-8",
-        className,
-      )}
+      className={getCardClassName({ className, padding, shadow, tone })}
       {...props}
     >
       {children}
@@ -351,13 +334,13 @@ export function EmptyState({
   shadow = "default",
 }: {
   title: string;
-  body: string;
+  body?: string;
   shadow?: CardShadow;
 }) {
   return (
     <Card className="border-dashed px-6 py-10 text-center" shadow={shadow} tone="soft">
       <p className="font-display text-2xl text-[var(--ink)]">{title}</p>
-      <p className="mt-2 text-sm text-[var(--muted)]">{body}</p>
+      {body ? <p className="mt-2 text-sm text-[var(--muted)]">{body}</p> : null}
     </Card>
   );
 }

@@ -1,5 +1,6 @@
 import * as React from "react";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
+import { getCardClassName } from "@/components/cardStyles";
 import { cn } from "@/lib/utils";
 
 const Dialog = DialogPrimitive.Root;
@@ -31,16 +32,13 @@ const DialogContent = React.forwardRef<
     <DialogPrimitive.Content
       ref={ref}
       className={cn(
-        "fixed left-1/2 top-[14vh] z-50 w-[calc(100vw-2rem)] max-w-xl -translate-x-1/2 overflow-hidden rounded-[2rem] border border-[rgba(61,64,91,0.12)] bg-[linear-gradient(180deg,rgba(255,252,244,0.98),rgba(250,244,232,0.98))] p-6 shadow-[0_28px_80px_rgba(61,64,91,0.22)] focus:outline-none sm:w-full sm:p-7",
+        getCardClassName({ tone: "panel" }),
+        "fixed left-1/2 top-[14vh] z-50 w-[calc(100vw-2rem)] max-w-xl -translate-x-1/2 p-6 focus:outline-none sm:w-full sm:p-7",
         className,
       )}
       {...props}
     >
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-x-0 top-0 h-20 bg-[radial-gradient(circle_at_top,rgba(240,171,0,0.22),transparent_70%)]"
-      />
-      <div className="relative">{children}</div>
+      {children}
     </DialogPrimitive.Content>
   </DialogPortal>
 ));

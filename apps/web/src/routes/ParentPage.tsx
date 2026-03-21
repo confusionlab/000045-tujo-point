@@ -143,6 +143,8 @@ export function ParentPage({ view }: { view: ParentView }) {
   const [editingItem, setEditingItem] = useState<EditingItem | null>(null);
   const [questSearch, setQuestSearch] = useState("");
   const [requestBusyKey, setRequestBusyKey] = useState<string | null>(null);
+  const [quickAddCompletedQuestIds, setQuickAddCompletedQuestIds] = useState<string[]>([]);
+  const [quickAddCompletedOneTimeQuestNames, setQuickAddCompletedOneTimeQuestNames] = useState<string[]>([]);
   const [manualGrantDialog, setManualGrantDialog] = useState<{
     displayName: string;
     target: ScreenTimeTarget;
@@ -310,6 +312,8 @@ export function ParentPage({ view }: { view: ParentView }) {
     setManualGrantDialog(null);
     setDeleteDialog(null);
     setQuestSearch("");
+    setQuickAddCompletedQuestIds([]);
+    setQuickAddCompletedOneTimeQuestNames([]);
   }
 
   async function handleDeleteConfirm() {
@@ -362,7 +366,17 @@ export function ParentPage({ view }: { view: ParentView }) {
     setIsCreateModalOpen(false);
     setIsOneTimeQuestExpanded(false);
     setQuestSearch("");
+    setQuickAddCompletedQuestIds([]);
+    setQuickAddCompletedOneTimeQuestNames([]);
     setIsRequestComposerOpen(true);
+  }
+
+  function closeRequestComposer() {
+    setIsRequestComposerOpen(false);
+    setIsOneTimeQuestExpanded(false);
+    setQuestSearch("");
+    setQuickAddCompletedQuestIds([]);
+    setQuickAddCompletedOneTimeQuestNames([]);
   }
 
   async function handlePointTypeSubmit(
@@ -505,11 +519,17 @@ export function ParentPage({ view }: { view: ParentView }) {
 
   async function handleRequestQuestSubmit(questId: Id<"quests">) {
     setRequestBusyKey(String(questId));
-    await wrapAction(
+    const didSucceed = await wrapAction(
       () => completeQuestDirectly({ questId }),
       "Quest submitted.",
     );
     setRequestBusyKey(null);
+
+    if (didSucceed) {
+      setQuickAddCompletedQuestIds((current) =>
+        current.includes(String(questId)) ? current : [...current, String(questId)],
+      );
+    }
   }
 
   async function submitOneTimeQuestRequestWithValues({
@@ -519,6 +539,17 @@ export function ParentPage({ view }: { view: ParentView }) {
     name: string;
     rewardPoints: number;
   }) {
+    const normalizedName = normalizeQuickAddName(name);
+    const normalizedSearchName = normalizeQuickAddName(questSearch);
+
+    if (
+      quickAddCompletedOneTimeQuestNames.includes(normalizedName) ||
+      (normalizedSearchName.length > 0 &&
+        quickAddCompletedOneTimeQuestNames.includes(normalizedSearchName))
+    ) {
+      return false;
+    }
+
     if (!defaultPointTypeId) {
       setFlash({
         tone: "error",
@@ -541,7 +572,20 @@ export function ParentPage({ view }: { view: ParentView }) {
 
     if (didSucceed) {
       setIsOneTimeQuestExpanded(false);
-      setQuestSearch("");
+      setQuickAddCompletedOneTimeQuestNames((current) => {
+        const nextNames = current.includes(normalizedName)
+          ? current
+          : [...current, normalizedName];
+
+        if (
+          normalizedSearchName.length === 0 ||
+          nextNames.includes(normalizedSearchName)
+        ) {
+          return nextNames;
+        }
+
+        return [...nextNames, normalizedSearchName];
+      });
     }
 
     return didSucceed;
@@ -560,18 +604,6 @@ export function ParentPage({ view }: { view: ParentView }) {
     if (didSucceed) {
       form.reset();
     }
-  }
-
-  async function handleDirectOneTimeQuestRequestSubmit(name: string) {
-    const trimmedName = name.trim();
-    if (!trimmedName) {
-      return;
-    }
-
-    await submitOneTimeQuestRequestWithValues({
-      name: trimmedName,
-      rewardPoints: DEFAULT_ONE_TIME_QUEST_REWARD,
-    });
   }
 
   function handlePointTypeDragEnd(event: DragEndEvent) {
@@ -991,11 +1023,12 @@ export function ParentPage({ view }: { view: ParentView }) {
 
         {isRequestComposerOpen ? (
           <ParentRequestComposerModal
+            completedOneTimeQuestNames={quickAddCompletedOneTimeQuestNames}
+            completedQuestIds={quickAddCompletedQuestIds}
             isOneTimeQuestExpanded={isOneTimeQuestExpanded}
-            onClose={() => setIsRequestComposerOpen(false)}
+            onClose={closeRequestComposer}
             onCloseOneTimeQuest={() => setIsOneTimeQuestExpanded(false)}
             onOpenOneTimeQuest={() => setIsOneTimeQuestExpanded(true)}
-            onQuickAddOneTimeQuest={handleDirectOneTimeQuestRequestSubmit}
             onSearchChange={setQuestSearch}
             onSubmitOneTimeQuest={handleOneTimeQuestRequestSubmit}
             onSubmitQuest={handleRequestQuestSubmit}
@@ -1346,11 +1379,12 @@ function FloatingCreateButton({
 }
 
 function ParentRequestComposerModal({
+  completedOneTimeQuestNames,
+  completedQuestIds,
   isOneTimeQuestExpanded,
   onClose,
   onCloseOneTimeQuest,
   onOpenOneTimeQuest,
-  onQuickAddOneTimeQuest,
   onSearchChange,
   onSubmitOneTimeQuest,
   onSubmitQuest,
@@ -1360,11 +1394,12 @@ function ParentRequestComposerModal({
   requestBusyKey,
   totalQuestCount,
 }: {
+  completedOneTimeQuestNames: string[];
+  completedQuestIds: string[];
   isOneTimeQuestExpanded: boolean;
   onClose: () => void;
   onCloseOneTimeQuest: () => void;
   onOpenOneTimeQuest: () => void;
-  onQuickAddOneTimeQuest: (name: string) => Promise<void>;
   onSearchChange: (value: string) => void;
   onSubmitOneTimeQuest: (event: FormEvent<HTMLFormElement>) => Promise<void>;
   onSubmitQuest: (questId: Id<"quests">) => Promise<void>;
@@ -1377,6 +1412,10 @@ function ParentRequestComposerModal({
   const canCreateOneTimeQuest = pointTypeOptions.length > 0;
   const hasActiveSearch = questSearch.trim().length > 0;
   const trimmedQuestSearch = questSearch.trim();
+  const normalizedQuestSearch = normalizeQuickAddName(trimmedQuestSearch);
+  const didAddMatchingOneTimeQuest =
+    normalizedQuestSearch.length > 0 &&
+    completedOneTimeQuestNames.includes(normalizedQuestSearch);
 
   return (
     <Dialog open onOpenChange={(isOpen) => {
@@ -1408,40 +1447,27 @@ function ParentRequestComposerModal({
               </div>
             </div>
 
-            <div className="mt-4 rounded-[1.65rem] border border-[var(--line)] bg-white/72 p-4 shadow-[inset_0_1px_0_rgba(255,255,255,0.55)]">
-              <Button
-                className="w-full gap-2"
-                color={isOneTimeQuestExpanded ? "gold" : "paper"}
-                disabled={!canCreateOneTimeQuest}
-                onClick={() => {
-                  if (trimmedQuestSearch) {
-                    void onQuickAddOneTimeQuest(trimmedQuestSearch);
-                    return;
-                  }
+            <Button
+              className="mt-4 w-full gap-2"
+              color={isOneTimeQuestExpanded && !didAddMatchingOneTimeQuest ? "gold" : "paper"}
+              disabled={!canCreateOneTimeQuest || didAddMatchingOneTimeQuest}
+              onClick={onOpenOneTimeQuest}
+              loading={requestBusyKey === "one-time"}
+              type="button"
+            >
+              <Plus aria-hidden="true" className="size-4" />
+              {didAddMatchingOneTimeQuest
+                ? "Added"
+                : trimmedQuestSearch
+                  ? `Add "${trimmedQuestSearch}"`
+                  : "One-Time Quest"}
+            </Button>
 
-                  onOpenOneTimeQuest();
-                }}
-                loading={requestBusyKey === "one-time"}
-                type="button"
-              >
-                <Plus aria-hidden="true" className="size-4" />
-                {trimmedQuestSearch ? `Add "${trimmedQuestSearch}"` : "One-Time Quest"}
-              </Button>
-
-              {trimmedQuestSearch ? (
-                <div className="mt-3 flex justify-end">
-                  <Button color="paper" onClick={onOpenOneTimeQuest} size="sm" type="button">
-                    Edit Details
-                  </Button>
-                </div>
-              ) : null}
-
-              {!canCreateOneTimeQuest ? (
-                <p className="mt-3 text-sm font-semibold text-[var(--muted)]">
-                  Add a point type first, then you can create a one-time quest.
-                </p>
-              ) : null}
-            </div>
+            {!canCreateOneTimeQuest ? (
+              <p className="mt-3 text-sm font-semibold text-[var(--muted)]">
+                Add a point type first, then you can create a one-time quest.
+              </p>
+            ) : null}
           </DialogHeader>
 
           <div className="min-h-0 flex-1 overflow-y-auto px-5 py-5 sm:px-6 sm:py-6">
@@ -1458,7 +1484,10 @@ function ParentRequestComposerModal({
                     <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
                       {group.items.map((quest) => (
                         <QuestCard
-                          actionLabel="Add"
+                          actionDisabled={completedQuestIds.includes(String(quest._id))}
+                          actionLabel={
+                            completedQuestIds.includes(String(quest._id)) ? "Added" : "Add"
+                          }
                           actionLoading={requestBusyKey === quest._id}
                           key={quest._id}
                           onAction={() => {
@@ -1476,12 +1505,8 @@ function ParentRequestComposerModal({
               </div>
             ) : totalQuestCount > 0 ? (
               <EmptyState
-                body={
-                  hasActiveSearch
-                    ? "Try a different word, or use the one-time quest option above."
-                    : "There are no saved quests ready to add yet."
-                }
-                title={hasActiveSearch ? "No matching quests" : "No saved quests yet"}
+                body={hasActiveSearch ? undefined : "There are no saved quests ready to add yet."}
+                title={hasActiveSearch ? "No results" : "No saved quests yet"}
               />
             ) : (
               <EmptyState
@@ -1502,6 +1527,10 @@ function ParentRequestComposerModal({
       ) : null}
     </Dialog>
   );
+}
+
+function normalizeQuickAddName(name: string) {
+  return name.trim().toLowerCase();
 }
 
 function OneTimeQuestDetailsModal({
