@@ -6,9 +6,11 @@
     "dev": "concurrently -n web,convex \"pnpm --filter @tujo-point/web dev --host 0.0.0.0\" \"pnpm convex:dev\"",
     "convex:dev": "convex dev",
     "convex:codegen": "convex codegen",
-    "build": "pnpm build:web && pnpm build:geometry-dash && pnpm build:youtube-extension",
+    "build": "node scripts/build-dist.mjs",
+    "build:dist": "node scripts/build-dist.mjs",
+    "build:all": "pnpm build:web && pnpm build:geometry-dash && pnpm build:youtube-extension",
     "build:web": "pnpm --filter @tujo-point/web build",
-    "build:geometry-dash": "swift build --package-path apps/geometry-dash",
+    "build:geometry-dash": "swift build --package-path apps/geometry-dash -c release --product tutu-screentime",
     "build:youtube-extension": "pnpm --filter @tujo-point/youtube-extension build",
     "lint": "pnpm --filter @tujo-point/web lint",
     "test": "pnpm --filter @tujo-point/web test && swift test --package-path apps/geometry-dash"

@@ -16,6 +16,13 @@ pnpm --filter @tujo-point/web test
 swift test --package-path apps/geometry-dash
 ```
 
+`pnpm build` now creates a root `dist/` folder with:
+
+- a prebuilt Geometry Dash installer folder + zip
+- a preconfigured YouTube extension folder + zip
+
+It reads the production Convex site URL from root `.env.local`.
+
 ## Web app
 
 Create `apps/web/.env.local` from `apps/web/.env.example`:
@@ -41,6 +48,22 @@ Example native config:
   "usageBucketSeconds": 15
 }
 ```
+
+## Packaging For Another Computer
+
+Put your production site URL in root `.env.local`:
+
+```bash
+CONVEX_SITE_URL=https://your-project.convex.site
+```
+
+Then run:
+
+```bash
+pnpm build
+```
+
+This produces a root `dist/` folder you can AirDrop to another Mac.
 
 ## Convex note
 
