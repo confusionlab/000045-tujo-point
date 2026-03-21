@@ -1,8 +1,17 @@
-import type { ReactNode } from "react";
+import type { ButtonHTMLAttributes, ReactNode } from "react";
 
 function cn(...parts: Array<string | false | null | undefined>) {
   return parts.filter(Boolean).join(" ");
 }
+
+type ButtonColor = "gold" | "paper" | "ink" | "danger";
+type ButtonSize = "sm" | "lg";
+
+type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
+  color?: ButtonColor;
+  pressed?: boolean;
+  size?: ButtonSize;
+};
 
 export function MascotMark() {
   return (
@@ -77,58 +86,42 @@ export function SectionTabs<T extends string>({
   onChange: (value: T) => void;
 }) {
   return (
-    <div className="mb-5 flex flex-wrap gap-3">
+    <div className="mb-5 flex flex-wrap justify-center gap-3">
       {items.map((item) => (
-        <button
+        <Button
+          color={value === item.value ? "gold" : "paper"}
           key={item.value}
-          className={cn(
-            "rounded-full border px-4 py-2 font-bold transition",
-            value === item.value
-              ? "border-[var(--ink)] bg-[var(--gold)] text-[var(--ink)] shadow-[0_5px_0_0_rgba(131,86,5,0.3)]"
-              : "border-[var(--line)] bg-white/80 text-[var(--muted)] hover:-translate-y-0.5 hover:text-[var(--ink)]",
-          )}
           onClick={() => onChange(item.value)}
-          type="button"
+          pressed={value === item.value}
+          size="sm"
         >
           {item.label}
-        </button>
+        </Button>
       ))}
     </div>
   );
 }
 
-export function ActionButton({
+export function Button({
   children,
-  onClick,
-  type = "button",
-  disabled,
-  variant = "gold",
   className,
-}: {
-  children: ReactNode;
-  onClick?: () => void | Promise<void>;
-  type?: "button" | "submit";
-  disabled?: boolean;
-  variant?: "gold" | "soft" | "danger";
-  className?: string;
-}) {
+  color = "gold",
+  pressed = false,
+  size = "lg",
+  type = "button",
+  ...props
+}: ButtonProps) {
   return (
     <button
-      className={cn(
-        "rounded-full px-4 py-2 font-bold transition disabled:cursor-not-allowed disabled:opacity-60",
-        variant === "gold" &&
-          "bg-[var(--gold)] text-[var(--ink)] shadow-[0_5px_0_0_rgba(131,86,5,0.28)] hover:-translate-y-0.5",
-        variant === "soft" &&
-          "bg-white text-[var(--ink)] shadow-[0_5px_0_0_rgba(75,61,52,0.12)] hover:-translate-y-0.5",
-        variant === "danger" &&
-          "bg-rose-500 text-white shadow-[0_5px_0_0_rgba(136,19,55,0.24)] hover:-translate-y-0.5",
-        className,
-      )}
-      disabled={disabled}
-      onClick={onClick}
+      className={cn("ui-button", className)}
+      data-color={color}
+      data-pressed={pressed ? "true" : "false"}
+      data-size={size}
+      {...props}
       type={type}
     >
-      {children}
+      <span aria-hidden="true" className="ui-button__base" />
+      <span className="ui-button__surface">{children}</span>
     </button>
   );
 }

@@ -2,7 +2,7 @@ import { useMutation, useQuery } from "convex/react";
 import { useState, type FormEvent, type ReactNode } from "react";
 import { api } from "@convex/_generated/api";
 import type { Id } from "@convex/_generated/dataModel";
-import { ActionButton, EmptyState, FlashBanner, LoadingPanel, Panel, SectionTabs, ShellFrame } from "@/components/ui";
+import { Button, EmptyState, FlashBanner, LoadingPanel, SectionTabs, ShellFrame } from "@/components/ui";
 import { formatActiveTime, formatDelta, formatRemainingTime, formatTimestamp, screenTargetLabel } from "@/lib/formatters";
 
 type ParentTab =
@@ -126,87 +126,139 @@ export function ParentPage() {
     <ShellFrame>
       {flash ? <FlashBanner message={flash.message} tone={flash.tone} /> : null}
 
-      <Panel
-        subtitle="Everything below is live. The child view updates as soon as you save."
-        title="Family Control Desk"
-      >
-        <SectionTabs
-          items={[
-            { value: "requests", label: "Requests" },
-            { value: "pointTypes", label: "Point Types" },
-            { value: "quests", label: "Quests" },
-            { value: "tickets", label: "Tickets" },
-            { value: "screenTime", label: "Screen Time" },
-            { value: "history", label: "History" },
-          ]}
-          onChange={setTab}
-          value={tab}
-        />
+      <div className="mb-6 text-center">
+        <h2 className="font-display text-4xl text-[var(--ink)]">Family Control Desk</h2>
+        <p className="mt-2 text-sm text-[var(--muted)]">
+          Everything below is live. The child view updates as soon as you save.
+        </p>
+      </div>
 
-        {tab === "requests" ? (
-          <div className="space-y-4">
-            {data.requests.filter((request) => request.status === "pending").length > 0 ? (
-              data.requests
-                .filter((request) => request.status === "pending")
-                .map((request) => (
-                  <div
-                    key={request._id}
-                    className="paper-panel flex flex-col gap-4 rounded-[2rem] p-5 lg:flex-row lg:items-center lg:justify-between"
-                  >
-                    <div>
-                      <p className="font-display text-3xl text-[var(--ink)]">
-                        {request.questNameSnapshot}
-                      </p>
-                      <p className="text-sm font-semibold text-[var(--muted)]">
-                        +{request.rewardPointsSnapshot} {request.pointTypeNameSnapshot} points · requested{" "}
-                        {formatTimestamp(request.requestedAt)}
-                      </p>
-                    </div>
-                    <div className="flex gap-3">
-                      <ActionButton
-                        onClick={() =>
-                          wrapAction(
-                            () => approveRequest({ requestId: request._id }),
-                            "Quest approved.",
-                          )
-                        }
-                      >
-                        Approve
-                      </ActionButton>
-                      <ActionButton
-                        onClick={() =>
-                          wrapAction(
-                            () => rejectRequest({ requestId: request._id }),
-                            "Quest rejected.",
-                          )
-                        }
-                        variant="danger"
-                      >
-                        Reject
-                      </ActionButton>
-                    </div>
+      <SectionTabs
+        items={[
+          { value: "requests", label: "Requests" },
+          { value: "pointTypes", label: "Point Types" },
+          { value: "quests", label: "Quests" },
+          { value: "tickets", label: "Tickets" },
+          { value: "screenTime", label: "Screen Time" },
+          { value: "history", label: "History" },
+        ]}
+        onChange={setTab}
+        value={tab}
+      />
+
+      {tab === "requests" ? (
+        <div className="space-y-4">
+          {data.requests.filter((request) => request.status === "pending").length > 0 ? (
+            data.requests
+              .filter((request) => request.status === "pending")
+              .map((request) => (
+                <div
+                  key={request._id}
+                  className="paper-panel flex flex-col gap-4 rounded-[2rem] p-5 lg:flex-row lg:items-center lg:justify-between"
+                >
+                  <div>
+                    <p className="font-display text-3xl text-[var(--ink)]">
+                      {request.questNameSnapshot}
+                    </p>
+                    <p className="text-sm font-semibold text-[var(--muted)]">
+                      +{request.rewardPointsSnapshot} {request.pointTypeNameSnapshot} points · requested{" "}
+                      {formatTimestamp(request.requestedAt)}
+                    </p>
                   </div>
-                ))
-            ) : (
-              <EmptyState
-                body="New quest approvals will show up here."
-                title="No pending requests"
-              />
-            )}
-          </div>
-        ) : null}
+                  <div className="flex gap-3">
+                    <Button
+                      onClick={() =>
+                        wrapAction(
+                          () => approveRequest({ requestId: request._id }),
+                          "Quest approved.",
+                        )
+                      }
+                      size="sm"
+                    >
+                      Approve
+                    </Button>
+                    <Button
+                      color="danger"
+                      onClick={() =>
+                        wrapAction(
+                          () => rejectRequest({ requestId: request._id }),
+                          "Quest rejected.",
+                        )
+                      }
+                      size="sm"
+                    >
+                      Reject
+                    </Button>
+                  </div>
+                </div>
+              ))
+          ) : (
+            <EmptyState
+              body="New quest approvals will show up here."
+              title="No pending requests"
+            />
+          )}
+        </div>
+      ) : null}
 
-        {tab === "pointTypes" ? (
-          <div className="space-y-5">
-            <AdminFormCard title="Add Point Type">
-              <form className="grid gap-4 md:grid-cols-4" onSubmit={handlePointTypeCreate}>
+      {tab === "pointTypes" ? (
+        <div className="space-y-5">
+          <AdminFormCard title="Add Point Type">
+            <form className="grid gap-4 md:grid-cols-4" onSubmit={handlePointTypeCreate}>
+              <label className="admin-field md:col-span-2">
+                <span>Name</span>
+                <input name="name" placeholder="Chores" required />
+              </label>
+              <label className="admin-field">
+                <span>Theme</span>
+                <select name="themeKey" defaultValue="amber">
+                  <option value="amber">Amber</option>
+                  <option value="olive">Olive</option>
+                  <option value="periwinkle">Periwinkle</option>
+                  <option value="rose">Rose</option>
+                  <option value="mocha">Mocha</option>
+                </select>
+              </label>
+              <label className="admin-field">
+                <span>Sort</span>
+                <input defaultValue="30" min="0" name="sortOrder" required type="number" />
+              </label>
+              <div className="md:col-span-4">
+                <Button type="submit">Create Point Type</Button>
+              </div>
+            </form>
+          </AdminFormCard>
+
+          {data.pointTypes.map((pointType) => (
+            <AdminFormCard
+              key={pointType._id}
+              title={`${pointType.name} · balance ${pointType.balance}`}
+            >
+              <form
+                className="grid gap-4 md:grid-cols-4"
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  const formData = new FormData(event.currentTarget);
+                  void wrapAction(
+                    () =>
+                      savePointType({
+                        id: pointType._id,
+                        name: readString(formData, "name"),
+                        themeKey: readTheme(formData),
+                        sortOrder: readNumber(formData, "sortOrder"),
+                        isActive: formData.get("isActive") === "on",
+                      }),
+                    "Point type updated.",
+                  );
+                }}
+              >
                 <label className="admin-field md:col-span-2">
                   <span>Name</span>
-                  <input name="name" placeholder="Chores" required />
+                  <input defaultValue={pointType.name} name="name" required />
                 </label>
                 <label className="admin-field">
                   <span>Theme</span>
-                  <select name="themeKey" defaultValue="amber">
+                  <select defaultValue={pointType.themeKey} name="themeKey">
                     <option value="amber">Amber</option>
                     <option value="olive">Olive</option>
                     <option value="periwinkle">Periwinkle</option>
@@ -216,78 +268,31 @@ export function ParentPage() {
                 </label>
                 <label className="admin-field">
                   <span>Sort</span>
-                  <input defaultValue="30" min="0" name="sortOrder" required type="number" />
+                  <input defaultValue={pointType.sortOrder} min="0" name="sortOrder" required type="number" />
                 </label>
-                <div className="md:col-span-4">
-                  <ActionButton type="submit">Create Point Type</ActionButton>
+                <label className="admin-field md:col-span-2">
+                  <span>Active</span>
+                  <input className="mt-4 size-5" defaultChecked={pointType.isActive} name="isActive" type="checkbox" />
+                </label>
+                <div className="flex gap-3 md:col-span-2 md:justify-end">
+                  <Button type="submit">Save</Button>
+                  <Button
+                    color="paper"
+                    onClick={() =>
+                      wrapAction(
+                        () => archivePointType({ id: pointType._id }),
+                        "Point type archived.",
+                      )
+                    }
+                  >
+                    Archive
+                  </Button>
                 </div>
               </form>
             </AdminFormCard>
-
-            {data.pointTypes.map((pointType) => (
-              <AdminFormCard
-                key={pointType._id}
-                title={`${pointType.name} · balance ${pointType.balance}`}
-              >
-                <form
-                  className="grid gap-4 md:grid-cols-4"
-                  onSubmit={(event) => {
-                    event.preventDefault();
-                    const formData = new FormData(event.currentTarget);
-                    void wrapAction(
-                      () =>
-                        savePointType({
-                          id: pointType._id,
-                          name: readString(formData, "name"),
-                          themeKey: readTheme(formData),
-                          sortOrder: readNumber(formData, "sortOrder"),
-                          isActive: formData.get("isActive") === "on",
-                        }),
-                      "Point type updated.",
-                    );
-                  }}
-                >
-                  <label className="admin-field md:col-span-2">
-                    <span>Name</span>
-                    <input defaultValue={pointType.name} name="name" required />
-                  </label>
-                  <label className="admin-field">
-                    <span>Theme</span>
-                    <select defaultValue={pointType.themeKey} name="themeKey">
-                      <option value="amber">Amber</option>
-                      <option value="olive">Olive</option>
-                      <option value="periwinkle">Periwinkle</option>
-                      <option value="rose">Rose</option>
-                      <option value="mocha">Mocha</option>
-                    </select>
-                  </label>
-                  <label className="admin-field">
-                    <span>Sort</span>
-                    <input defaultValue={pointType.sortOrder} min="0" name="sortOrder" required type="number" />
-                  </label>
-                  <label className="admin-field md:col-span-2">
-                    <span>Active</span>
-                    <input className="mt-4 size-5" defaultChecked={pointType.isActive} name="isActive" type="checkbox" />
-                  </label>
-                  <div className="flex gap-3 md:col-span-2 md:justify-end">
-                    <ActionButton type="submit">Save</ActionButton>
-                    <ActionButton
-                      onClick={() =>
-                        wrapAction(
-                          () => archivePointType({ id: pointType._id }),
-                          "Point type archived.",
-                        )
-                      }
-                      variant="soft"
-                    >
-                      Archive
-                    </ActionButton>
-                  </div>
-                </form>
-              </AdminFormCard>
-            ))}
-          </div>
-        ) : null}
+          ))}
+        </div>
+      ) : null}
 
         {tab === "quests" ? (
           <div className="space-y-5">
@@ -316,7 +321,7 @@ export function ParentPage() {
                   <input defaultValue="50" min="0" name="sortOrder" required type="number" />
                 </label>
                 <div className="md:col-span-4">
-                  <ActionButton type="submit">Create Quest</ActionButton>
+                  <Button type="submit">Create Quest</Button>
                 </div>
               </form>
             </AdminFormCard>
@@ -369,15 +374,15 @@ export function ParentPage() {
                     <input className="mt-4 size-5" defaultChecked={quest.isActive} name="isActive" type="checkbox" />
                   </label>
                   <div className="flex gap-3 md:col-span-2 md:justify-end">
-                    <ActionButton type="submit">Save</ActionButton>
-                    <ActionButton
+                    <Button type="submit">Save</Button>
+                    <Button
+                      color="paper"
                       onClick={() =>
                         wrapAction(() => archiveQuest({ id: quest._id }), "Quest archived.")
                       }
-                      variant="soft"
                     >
                       Archive
-                    </ActionButton>
+                    </Button>
                   </div>
                 </form>
               </AdminFormCard>
@@ -446,7 +451,7 @@ export function ParentPage() {
                   <input defaultValue="40" min="0" name="sortOrder" required type="number" />
                 </label>
                 <div className="md:col-span-4">
-                  <ActionButton type="submit">Create Ticket</ActionButton>
+                  <Button type="submit">Create Ticket</Button>
                 </div>
               </form>
             </AdminFormCard>
@@ -530,18 +535,18 @@ export function ParentPage() {
                     <input className="mt-4 size-5" defaultChecked={ticket.isActive} name="isActive" type="checkbox" />
                   </label>
                   <div className="flex gap-3 md:col-span-4 md:justify-end">
-                    <ActionButton type="submit">Save</ActionButton>
-                    <ActionButton
+                    <Button type="submit">Save</Button>
+                    <Button
+                      color="paper"
                       onClick={() =>
                         wrapAction(
                           () => archiveTicket({ id: ticket._id }),
                           "Ticket archived.",
                         )
                       }
-                      variant="soft"
                     >
                       Archive
-                    </ActionButton>
+                    </Button>
                   </div>
                 </form>
               </AdminFormCard>
@@ -600,7 +605,7 @@ export function ParentPage() {
                     Granted today: {policy.grantedTodayMinutes ?? 0} minutes
                   </div>
                   <div className="md:col-span-4">
-                    <ActionButton type="submit">Save Policy</ActionButton>
+                    <Button type="submit">Save Policy</Button>
                   </div>
                 </form>
               </AdminFormCard>
@@ -637,7 +642,6 @@ export function ParentPage() {
             )}
           </div>
         ) : null}
-      </Panel>
     </ShellFrame>
   );
 }
