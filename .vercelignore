@@ -1,0 +1,9 @@
+.git
+.vercel
+node_modules
+dist
+apps/geometry-dash
+apps/youtube-extension
+apps/web/node_modules
+apps/web/dist
+apps/web/.vercel
