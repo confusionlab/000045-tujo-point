@@ -13,6 +13,49 @@ export function formatTimestamp(timestamp: number) {
   }).format(timestamp);
 }
 
+export function formatTitleCase(value: string) {
+  return value.replace(/\w\S*/g, (part) => part.charAt(0).toUpperCase() + part.slice(1).toLowerCase());
+}
+
+export function formatHistoryDateHeading(timestamp: number, now = new Date()) {
+  const targetDate = new Date(timestamp);
+  const targetDay = startOfLocalDay(targetDate);
+  const today = startOfLocalDay(now);
+  const dayDifference = Math.round((today - targetDay) / 86400000);
+
+  if (dayDifference === 0) {
+    return "Today";
+  }
+
+  if (dayDifference === 1) {
+    return "Yesterday";
+  }
+
+  return new Intl.DateTimeFormat("en-US", {
+    month: "long",
+    day: "numeric",
+    year: targetDate.getFullYear() === now.getFullYear() ? undefined : "numeric",
+  }).format(targetDate);
+}
+
+export function groupHistoryEntries<T extends { occurredAt: number }>(entries: T[]) {
+  const groups: Array<{ heading: string; items: T[] }> = [];
+
+  for (const entry of entries) {
+    const heading = formatHistoryDateHeading(entry.occurredAt);
+    const previousGroup = groups.at(-1);
+
+    if (!previousGroup || previousGroup.heading !== heading) {
+      groups.push({ heading, items: [entry] });
+      continue;
+    }
+
+    previousGroup.items.push(entry);
+  }
+
+  return groups;
+}
+
 export function formatRemainingTime(seconds: number) {
   if (seconds <= 0) {
     return "0m";
@@ -67,4 +110,8 @@ export function themeClasses(themeKey: ThemeKey) {
     default:
       return "from-stone-200 to-stone-300 text-stone-900 shadow-[0_8px_0_0_rgba(84,66,52,0.45)]";
   }
+}
+
+function startOfLocalDay(value: Date) {
+  return new Date(value.getFullYear(), value.getMonth(), value.getDate()).getTime();
 }

@@ -1,16 +1,19 @@
 import { useMutation, useQuery } from "convex/react";
-import { useState, type FormEvent, type ReactNode } from "react";
+import { useMemo, useState, type FormEvent, type ReactNode } from "react";
 import { api } from "@convex/_generated/api";
 import type { Id } from "@convex/_generated/dataModel";
 import { Button, Card, EmptyState, FlashBanner, LoadingPanel, SectionTabs, ShellFrame } from "@/components/ui";
 import {
   formatActiveTime,
   formatDelta,
+  formatTitleCase,
+  groupHistoryEntries,
   formatRemainingTime,
   formatScreenTimeTicketName,
   formatTimestamp,
   screenTargetLabel,
 } from "@/lib/formatters";
+import { getItemTintTheme } from "@/lib/itemTintThemes";
 
 type ParentTab =
   | "requests"
@@ -34,6 +37,11 @@ export function ParentPage() {
   const [tab, setTab] = useState<ParentTab>("requests");
   const [flash, setFlash] = useState<{ tone: "success" | "error"; message: string } | null>(null);
   const [newTicketKind, setNewTicketKind] = useState<"generic" | "screen_time_extension">("generic");
+
+  const historyGroups = useMemo(
+    () => (data ? groupHistoryEntries(data.recentHistory) : []),
+    [data],
+  );
 
   if (!data) {
     return (
@@ -626,27 +634,46 @@ export function ParentPage() {
           </div>
         ) : null}
 
-        {tab === "history" ? (
-          <div className="space-y-3">
+      {tab === "history" ? (
+          <div className="space-y-5">
             {data.recentHistory.length > 0 ? (
-              data.recentHistory.map((entry) => (
-                <Card
-                  key={entry._id}
-                  className="flex flex-col gap-1 px-4 py-4 sm:flex-row sm:items-center sm:justify-between"
-                  tone="soft"
-                >
-                  <div>
-                    <p className="font-display text-2xl text-[var(--ink)]">
-                      {entry.sourceNameSnapshot}
-                    </p>
-                    <p className="text-xs uppercase tracking-[0.25em] text-[var(--muted)]">
-                      {entry.pointTypeNameSnapshot} · {entry.eventKind} · {formatTimestamp(entry.occurredAt)}
-                    </p>
+              historyGroups.map((group) => (
+                <section className="space-y-3" key={group.heading}>
+                  <h3 className="font-display text-2xl text-[var(--ink)]">{group.heading}</h3>
+                  <div className="space-y-3">
+                    {group.items.map((entry) => {
+                      const historyTintTheme = getItemTintTheme(
+                        entry.tintColor,
+                        `${entry.sourceType}:${entry.sourceId}`,
+                      );
+
+                      return (
+                        <Card
+                          className="item-tint-card flex flex-col gap-1 px-4 py-4 sm:flex-row sm:items-center sm:justify-between"
+                          key={entry._id}
+                          shadow="soft"
+                          style={historyTintTheme.cardStyle}
+                          tone="soft"
+                        >
+                          <div>
+                            <p className="font-display text-2xl text-[var(--ink)]">
+                              {entry.sourceNameSnapshot}
+                            </p>
+                            <p
+                              className="text-sm font-black"
+                              style={{ color: historyTintTheme.accent }}
+                            >
+                              {formatTitleCase(entry.pointTypeNameSnapshot)}
+                            </p>
+                          </div>
+                          <p className="font-display text-3xl text-[var(--ink)]">
+                            {formatDelta(entry.deltaPoints)}
+                          </p>
+                        </Card>
+                      );
+                    })}
                   </div>
-                  <p className="font-display text-3xl text-[var(--ink)]">
-                    {formatDelta(entry.deltaPoints)}
-                  </p>
-                </Card>
+                </section>
               ))
             ) : (
               <EmptyState

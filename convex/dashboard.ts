@@ -26,6 +26,10 @@ export const child = query({
     const activePointTypes = sortByOrder(pointTypes.filter((item) => item.isActive));
     const activeQuests = sortByOrder(quests.filter((item) => item.isActive));
     const activeTickets = sortByOrder(tickets.filter((item) => item.isActive));
+    const questTintById = new Map(quests.map((quest) => [String(quest._id), quest.tintColor] as const));
+    const ticketTintById = new Map(
+      tickets.map((ticket) => [String(ticket._id), ticket.tintColor] as const),
+    );
     const pendingRequestsByQuestId = new Map(
       requests
         .filter((item) => item.status === "pending")
@@ -83,7 +87,14 @@ export const child = query({
       })),
       recentHistory: [...history]
         .sort((a, b) => b.occurredAt - a.occurredAt)
-        .slice(0, 12),
+        .slice(0, 12)
+        .map((entry) => ({
+          ...entry,
+          tintColor:
+            entry.sourceType === "quest"
+              ? (questTintById.get(entry.sourceId) ?? null)
+              : (ticketTintById.get(entry.sourceId) ?? null),
+        })),
       screenTime,
     };
   },
@@ -113,6 +124,10 @@ export const parent = query({
     ]);
 
     const balances = buildBalanceMap(history);
+    const questTintById = new Map(quests.map((quest) => [String(quest._id), quest.tintColor] as const));
+    const ticketTintById = new Map(
+      tickets.map((ticket) => [String(ticket._id), ticket.tintColor] as const),
+    );
     const now = Date.now();
 
     return {
@@ -125,7 +140,14 @@ export const parent = query({
       requests: [...requests].sort((a, b) => b.requestedAt - a.requestedAt),
       recentHistory: [...history]
         .sort((a, b) => b.occurredAt - a.occurredAt)
-        .slice(0, 25),
+        .slice(0, 25)
+        .map((entry) => ({
+          ...entry,
+          tintColor:
+            entry.sourceType === "quest"
+              ? (questTintById.get(entry.sourceId) ?? null)
+              : (ticketTintById.get(entry.sourceId) ?? null),
+        })),
       screenTimePolicies: policies.map((policy) => {
         const localDate = getLocalDateKey(now, policy.timezone);
         const dailyState = dailyStates.find(

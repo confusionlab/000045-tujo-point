@@ -3,12 +3,13 @@ import { useMemo, useState, type ReactNode } from "react";
 import { api } from "@convex/_generated/api";
 import type { Id } from "@convex/_generated/dataModel";
 import { TicketCard } from "@/components/TicketCard";
-import { SectionTabs, ShellFrame, Button, Card, FlashBanner, LoadingPanel, EmptyState } from "@/components/ui";
+import { SectionTabs, ShellFrame, Button, Card, LoadingPanel, EmptyState } from "@/components/ui";
 import {
   formatDelta,
+  formatTitleCase,
+  groupHistoryEntries,
   formatScreenTimeTicketName,
   formatTicketCostLabel,
-  formatTimestamp,
   screenTargetLabel,
 } from "@/lib/formatters";
 import { getItemTintTheme } from "@/lib/itemTintThemes";
@@ -21,7 +22,6 @@ export function ChildPage() {
   const runQuestSubmit = useMutation(api.requests.submitQuest);
   const runQuestCancel = useMutation(api.requests.cancel);
   const [section, setSection] = useState<ChildSection>("quests");
-  const [flash, setFlash] = useState<{ tone: "success" | "error"; message: string } | null>(null);
   const [busyKey, setBusyKey] = useState<string | null>(null);
 
   const screenSummary = useMemo(() => {
@@ -34,18 +34,17 @@ export function ChildPage() {
       label: screenTargetLabel(entry.target),
     }));
   }, [data]);
+  const historyGroups = useMemo(
+    () => (data ? groupHistoryEntries(data.recentHistory) : []),
+    [data],
+  );
 
-  async function handleTicketUse(ticketId: Id<"tickets">, label: string) {
+  async function handleTicketUse(ticketId: Id<"tickets">) {
     setBusyKey(ticketId);
     try {
       await runTicketUse({ ticketId });
-      setFlash({ tone: "success", message: `${label} used.` });
     } catch (error) {
-      setFlash({
-        tone: "error",
-        message:
-          error instanceof Error ? error.message.replaceAll("_", " ") : "Ticket failed.",
-      });
+      console.error("Ticket failed", error);
     } finally {
       setBusyKey(null);
     }
@@ -56,11 +55,7 @@ export function ChildPage() {
     try {
       await runQuestSubmit({ questId });
     } catch (error) {
-      setFlash({
-        tone: "error",
-        message:
-          error instanceof Error ? error.message.replaceAll("_", " ") : "Quest failed.",
-      });
+      console.error("Quest failed", error);
     } finally {
       setBusyKey(null);
     }
@@ -71,11 +66,7 @@ export function ChildPage() {
     try {
       await runQuestCancel({ requestId });
     } catch (error) {
-      setFlash({
-        tone: "error",
-        message:
-          error instanceof Error ? error.message.replaceAll("_", " ") : "Cancel failed.",
-      });
+      console.error("Cancel failed", error);
     } finally {
       setBusyKey(null);
     }
@@ -91,8 +82,6 @@ export function ChildPage() {
 
   return (
     <ShellFrame>
-      {flash ? <FlashBanner message={flash.message} tone={flash.tone} /> : null}
-
       <SectionTabs
         items={[
           { value: "quests", label: "Quests" },
@@ -124,25 +113,43 @@ export function ChildPage() {
 
           <Card padding="md" tone="paper">
             <h3 className="font-display text-3xl text-[var(--ink)]">History</h3>
-            <div className="mt-4 space-y-3">
+            <div className="mt-4 space-y-5">
               {data.recentHistory.length > 0 ? (
-                data.recentHistory.map((entry) => (
-                  <Card
-                    key={entry._id}
-                    className="flex flex-col gap-1 px-4 py-3 sm:flex-row sm:items-center sm:justify-between"
-                    shadow="soft"
-                    tone="cream"
-                  >
-                    <div>
-                      <p className="font-bold text-[var(--ink)]">{entry.sourceNameSnapshot}</p>
-                      <p className="text-xs uppercase tracking-[0.25em] text-[var(--muted)]">
-                        {entry.pointTypeNameSnapshot} · {formatTimestamp(entry.occurredAt)}
-                      </p>
+                historyGroups.map((group) => (
+                  <section className="space-y-3" key={group.heading}>
+                    <h4 className="font-display text-2xl text-[var(--ink)]">{group.heading}</h4>
+                    <div className="space-y-3">
+                      {group.items.map((entry) => {
+                        const historyTintTheme = getItemTintTheme(
+                          entry.tintColor,
+                          `${entry.sourceType}:${entry.sourceId}`,
+                        );
+
+                        return (
+                          <Card
+                            className="item-tint-card flex flex-col gap-1 px-4 py-3 sm:flex-row sm:items-center sm:justify-between"
+                            key={entry._id}
+                            shadow="soft"
+                            style={historyTintTheme.cardStyle}
+                            tone="cream"
+                          >
+                            <div>
+                              <p className="font-bold text-[var(--ink)]">{entry.sourceNameSnapshot}</p>
+                              <p
+                                className="text-sm font-black"
+                                style={{ color: historyTintTheme.accent }}
+                              >
+                                {formatTitleCase(entry.pointTypeNameSnapshot)}
+                              </p>
+                            </div>
+                            <p className="font-display text-3xl text-[var(--ink)]">
+                              {formatDelta(entry.deltaPoints)}
+                            </p>
+                          </Card>
+                        );
+                      })}
                     </div>
-                    <p className="font-display text-3xl text-[var(--ink)]">
-                      {formatDelta(entry.deltaPoints)}
-                    </p>
-                  </Card>
+                  </section>
                 ))
               ) : (
                 <EmptyState
@@ -158,7 +165,7 @@ export function ChildPage() {
 
       {section === "tickets" ? (
         <div className="-mx-3 overflow-x-auto px-3 pb-5 pt-2">
-          <div className="mx-auto flex w-max min-w-full justify-center gap-4 py-1">
+          <div className="mx-auto flex h-[calc(100dvh-11.5rem)] min-h-[34rem] w-max min-w-full items-stretch justify-center gap-4 py-1">
             {data.ticketGroups.map((group) => (
               <CategoryColumn
                 key={group.pointType._id}
@@ -176,7 +183,6 @@ export function ChildPage() {
                         : ticket.name;
                     return (
                       <TicketCard
-                        actionColor={pointsNeeded > 0 ? "paper" : "gold"}
                         actionDisabled={pointsNeeded > 0}
                         actionLabel={
                           pointsNeeded > 0
@@ -188,7 +194,7 @@ export function ChildPage() {
                         onAction={
                           pointsNeeded > 0
                             ? undefined
-                            : () => handleTicketUse(ticket._id, ticketLabel)
+                            : () => handleTicketUse(ticket._id)
                         }
                         subtitle={formatTicketCostLabel(ticket.costPoints, group.pointType.name)}
                         tintColor={ticket.tintColor}
@@ -212,7 +218,7 @@ export function ChildPage() {
 
       {section === "quests" ? (
         <div className="-mx-3 overflow-x-auto px-3 pb-5 pt-2">
-          <div className="mx-auto flex w-max min-w-full justify-center gap-4 py-1">
+          <div className="mx-auto flex h-[calc(100dvh-11.5rem)] min-h-[34rem] w-max min-w-full items-stretch justify-center gap-4 py-1">
             {data.questGroups.map((group) => (
               <CategoryColumn
                 key={group.pointType._id}
@@ -342,7 +348,7 @@ function CategoryColumn({
   return (
     <Card
       as="section"
-      className="flex h-[34rem] w-[22rem] max-w-[calc(100vw-2rem)] shrink-0 flex-col"
+      className="flex h-full w-[22rem] max-w-[calc(100vw-2rem)] shrink-0 flex-col"
       padding="sm"
       tone="paper"
     >

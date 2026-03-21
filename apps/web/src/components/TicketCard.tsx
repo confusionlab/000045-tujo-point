@@ -1,14 +1,12 @@
-import { useId } from "react";
 import { Button } from "@/components/ui";
 import { getItemTintTheme } from "@/lib/itemTintThemes";
 
-const TICKET_WIDTH = 529;
-const TICKET_HEIGHT = 285;
-const TICKET_FRAME_PATH =
-  "M72 31H457C479.644 31 498 49.3563 498 72V213C498 235.644 479.644 254 457 254H72C49.3563 254 31 235.644 31 213V72C31 49.3563 49.3563 31 72 31Z";
+const FIGMA_TICKET_FILL_SVG =
+  "https://www.figma.com/api/mcp/asset/3c1b029d-6e0f-40cb-87ee-994530af0ef6";
+const FIGMA_TICKET_STROKE_SVG =
+  "https://www.figma.com/api/mcp/asset/a0b38f9a-cb31-46d6-86f1-8a41790230d6";
 
 type TicketCardProps = {
-  actionColor: "gold" | "paper";
   actionDisabled?: boolean;
   actionLabel: string;
   actionLoading?: boolean;
@@ -20,7 +18,6 @@ type TicketCardProps = {
 };
 
 export function TicketCard({
-  actionColor,
   actionDisabled = false,
   actionLabel,
   actionLoading = false,
@@ -31,58 +28,34 @@ export function TicketCard({
   title,
 }: TicketCardProps) {
   const theme = getItemTintTheme(tintColor, tintSeed);
-  const svgId = useId().replace(/:/g, "");
-  const clipPathId = `${svgId}-ticket-clip`;
-  const textureId = `${svgId}-ticket-texture`;
-  const highlightId = `${svgId}-ticket-highlight`;
 
   return (
     <article className="relative isolate aspect-[529/285] w-full">
-      <svg
+      <div
+        aria-hidden="true"
+        className="absolute inset-0"
+        style={{
+          backgroundColor: "#f8efe0",
+          backgroundImage: `linear-gradient(180deg, rgba(255, 255, 255, 0.55), rgba(255, 255, 255, 0.08) 44%, rgba(255, 255, 255, 0) 100%), linear-gradient(${theme.tintColor}47, ${theme.tintColor}47), url("/paper.webp")`,
+          backgroundRepeat: "no-repeat, no-repeat, repeat",
+          backgroundSize: "100% 100%, 100% 100%, 220px 220px",
+          backgroundBlendMode: "screen, multiply, multiply",
+          WebkitMaskImage: `url("${FIGMA_TICKET_FILL_SVG}")`,
+          WebkitMaskPosition: "center",
+          WebkitMaskRepeat: "no-repeat",
+          WebkitMaskSize: "100% 100%",
+          maskImage: `url("${FIGMA_TICKET_FILL_SVG}")`,
+          maskPosition: "center",
+          maskRepeat: "no-repeat",
+          maskSize: "100% 100%",
+        }}
+      />
+      <img
+        alt=""
         aria-hidden="true"
         className="absolute inset-0 h-full w-full"
-        fill="none"
-        preserveAspectRatio="none"
-        viewBox={`0 0 ${TICKET_WIDTH} ${TICKET_HEIGHT}`}
-      >
-        <defs>
-          <clipPath id={clipPathId}>
-            <path d={TICKET_FRAME_PATH} />
-          </clipPath>
-          <pattern
-            height="220"
-            id={textureId}
-            patternUnits="userSpaceOnUse"
-            width="220"
-          >
-            <image
-              height="220"
-              href="/paper.webp"
-              preserveAspectRatio="xMidYMid slice"
-              width="220"
-            />
-          </pattern>
-          <linearGradient id={highlightId} x1="264.5" x2="264.5" y1="31" y2="254">
-            <stop offset="0" stopColor="#ffffff" stopOpacity="0.55" />
-            <stop offset="0.45" stopColor="#ffffff" stopOpacity="0.12" />
-            <stop offset="1" stopColor="#ffffff" stopOpacity="0" />
-          </linearGradient>
-        </defs>
-
-        <g clipPath={`url(#${clipPathId})`}>
-          <rect fill="#f8efe0" height={TICKET_HEIGHT} width={TICKET_WIDTH} />
-          <rect fill={theme.tintColor} fillOpacity="0.28" height={TICKET_HEIGHT} width={TICKET_WIDTH} />
-          <rect fill={`url(#${textureId})`} fillOpacity="0.26" height={TICKET_HEIGHT} width={TICKET_WIDTH} />
-          <rect fill={`url(#${highlightId})`} height={TICKET_HEIGHT} width={TICKET_WIDTH} />
-        </g>
-
-        <path
-          d={TICKET_FRAME_PATH}
-          stroke="rgba(75, 61, 52, 0.58)"
-          strokeLinejoin="round"
-          strokeWidth="3.5"
-        />
-      </svg>
+        src={FIGMA_TICKET_STROKE_SVG}
+      />
 
       <div className="relative z-10 flex h-full flex-col items-center justify-between px-8 py-8 text-center sm:px-10 sm:py-9">
         <div className="flex min-h-0 flex-1 flex-col items-center justify-center">
@@ -98,11 +71,12 @@ export function TicketCard({
         </div>
 
         <Button
-          color={actionColor}
+          color="paper"
           disabled={actionDisabled}
           loading={actionLoading}
           onClick={onAction}
           size="sm"
+          style={theme.buttonStyle}
         >
           {actionLabel}
         </Button>
