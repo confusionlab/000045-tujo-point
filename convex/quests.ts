@@ -1,4 +1,5 @@
 import { v } from "convex/values";
+import type { Id } from "./_generated/dataModel";
 import { mutation } from "./_generated/server";
 import { sortByOrder } from "./lib/state";
 import { pickRandomTintColor } from "./lib/tintColors";
@@ -23,12 +24,20 @@ export const upsert = mutation({
         throw new Error("quest_not_found");
       }
 
+      const movedPointType =
+        existing.pointTypeId !== args.pointTypeId ||
+        (!existing.isActive && args.isActive);
+
       await ctx.db.patch(args.id, {
         name: args.name,
         tintColor: existing.tintColor ?? pickRandomTintColor(),
         pointTypeId: args.pointTypeId,
         rewardPoints: args.rewardPoints,
-        sortOrder: args.sortOrder ?? existing.sortOrder,
+        sortOrder:
+          args.sortOrder ??
+          (movedPointType
+            ? getNextSortOrder(existingItems, args.pointTypeId)
+            : existing.sortOrder),
         isActive: args.isActive,
       });
       return args.id;
@@ -39,7 +48,7 @@ export const upsert = mutation({
       tintColor: pickRandomTintColor(),
       pointTypeId: args.pointTypeId,
       rewardPoints: args.rewardPoints,
-      sortOrder: args.sortOrder ?? getNextSortOrder(existingItems),
+      sortOrder: args.sortOrder ?? getNextSortOrder(existingItems, args.pointTypeId),
       isActive: args.isActive,
     });
   },
@@ -47,11 +56,14 @@ export const upsert = mutation({
 
 export const reorder = mutation({
   args: {
+    pointTypeId: v.id("pointTypes"),
     ids: v.array(v.id("quests")),
   },
   handler: async (ctx, args) => {
     const existingItems = sortByOrder(
-      (await ctx.db.query("quests").collect()).filter((item) => item.isActive),
+      (await ctx.db.query("quests").collect()).filter(
+        (item) => item.isActive && item.pointTypeId === args.pointTypeId,
+      ),
     );
     const existingItemsById = new Map(
       existingItems.map((item) => [String(item._id), item] as const),
@@ -95,8 +107,18 @@ export const archive = mutation({
   },
 });
 
-function getNextSortOrder(items: Array<{ sortOrder: number }>) {
-  const maxSortOrder = items.reduce(
+function getNextSortOrder(
+  items: Array<{
+    isActive: boolean;
+    pointTypeId: Id<"pointTypes">;
+    sortOrder: number;
+  }>,
+  pointTypeId: Id<"pointTypes">,
+) {
+  const relevantItems = items.filter(
+    (item) => item.isActive && item.pointTypeId === pointTypeId,
+  );
+  const maxSortOrder = relevantItems.reduce(
     (currentMax, item) => Math.max(currentMax, item.sortOrder),
     0,
   );

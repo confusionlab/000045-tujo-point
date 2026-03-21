@@ -16,7 +16,7 @@
         const manifestLink = document.createElement('link')
         manifestLink.id = 'app-manifest'
         manifestLink.rel = 'manifest'
-        manifestLink.href = window.location.pathname.startsWith('/parent')
+        manifestLink.href = window.location.pathname.startsWith('/parent') || window.location.pathname.startsWith('/admin')
           ? '/manifest-parent.webmanifest'
           : '/manifest-child.webmanifest'
         document.head.appendChild(manifestLink)

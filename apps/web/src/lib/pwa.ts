@@ -2,7 +2,7 @@ const CHILD_MANIFEST_HREF = "/manifest-child.webmanifest";
 const PARENT_MANIFEST_HREF = "/manifest-parent.webmanifest";
 
 function getManifestHref(pathname: string) {
-  return pathname.startsWith("/parent")
+  return pathname.startsWith("/parent") || pathname.startsWith("/admin")
     ? PARENT_MANIFEST_HREF
     : CHILD_MANIFEST_HREF;
 }

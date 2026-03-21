@@ -18,7 +18,7 @@ import {
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { useMutation, useQuery } from "convex/react";
-import { MoreHorizontal } from "lucide-react";
+import { ArrowLeft, MoreHorizontal, Settings2 } from "lucide-react";
 import { createPortal } from "react-dom";
 import {
   useId,
@@ -32,6 +32,7 @@ import {
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
 } from "react";
+import { useNavigate } from "react-router-dom";
 import { api } from "@convex/_generated/api";
 import type { Id } from "@convex/_generated/dataModel";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/shadcn/dialog";
@@ -50,28 +51,17 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/shadcn/select";
-import { Button, Card, EmptyState, FlashBanner, LoadingPanel, SectionTabs, ShellFrame } from "@/components/ui";
+import { Button, Card, EmptyState, FlashBanner, LoadingPanel, ShellFrame } from "@/components/ui";
 import {
   formatActiveTime,
-  formatDelta,
-  formatTitleCase,
-  groupHistoryEntries,
   formatRemainingTime,
   formatTimestamp,
   screenTargetLabel,
 } from "@/lib/formatters";
-import { getHistoryEventTheme } from "@/lib/itemTintThemes";
 import { cn } from "@/lib/utils";
 
-type ParentTab =
-  | "requests"
-  | "pointTypes"
-  | "quests"
-  | "tickets"
-  | "screenTime"
-  | "history";
-
 type CreateModalTab = "pointTypes" | "quests" | "tickets";
+type ParentView = "home" | CreateModalTab;
 type EditingItem =
   | { tab: "pointTypes"; id: Id<"pointTypes"> }
   | { tab: "quests"; id: Id<"quests"> }
@@ -84,8 +74,9 @@ const MANUAL_SCREEN_TIME_MINUTES = 15;
 const TOUCH_DRAG_DELAY_MS = 260;
 const TOUCH_DRAG_TOLERANCE_PX = 10;
 
-export function ParentPage() {
+export function ParentPage({ view }: { view: ParentView }) {
   const data = useQuery(api.dashboard.parent, {});
+  const navigate = useNavigate();
   const savePointType = useMutation(api.pointTypes.upsert);
   const reorderPointTypes = useMutation(api.pointTypes.reorder);
   const archivePointType = useMutation(api.pointTypes.archive);
@@ -99,7 +90,6 @@ export function ParentPage() {
   const rejectRequest = useMutation(api.requests.reject);
   const updatePolicy = useMutation(api.screenTime.updatePolicy);
   const grantManualScreenTime = useMutation(api.screenTime.grantManualExtension);
-  const [tab, setTab] = useState<ParentTab>("requests");
   const [flash, setFlash] = useState<{ tone: "success" | "error"; message: string } | null>(null);
   const [activityNow, setActivityNow] = useState(() => Date.now());
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
@@ -108,11 +98,6 @@ export function ParentPage() {
     displayName: string;
     target: ScreenTimeTarget;
   } | null>(null);
-
-  const historyGroups = useMemo(
-    () => (data ? groupHistoryEntries(data.recentHistory) : []),
-    [data],
-  );
 
   useEffect(() => {
     const intervalId = window.setInterval(() => {
@@ -130,13 +115,9 @@ export function ParentPage() {
     [pointTypes],
   );
   const quests = data?.quests;
-  const questIds = useMemo(() => (quests ?? []).map((item) => item._id), [quests]);
   const tickets = data?.tickets;
-  const ticketIds = useMemo(() => (tickets ?? []).map((item) => item._id), [tickets]);
 
   const pointTypeSort = useSortableAdminOrder(pointTypeIds);
-  const questSort = useSortableAdminOrder(questIds);
-  const ticketSort = useSortableAdminOrder(ticketIds);
   const sortSensors = useSensors(
     useSensor(MouseSensor, {
       activationConstraint: { distance: 6 },
@@ -156,14 +137,8 @@ export function ParentPage() {
     () => orderItemsByIds(pointTypes ?? [], pointTypeSort.orderedIds),
     [pointTypes, pointTypeSort.orderedIds],
   );
-  const orderedQuests = useMemo(
-    () => orderItemsByIds(quests ?? [], questSort.orderedIds),
-    [questSort.orderedIds, quests],
-  );
-  const orderedTickets = useMemo(
-    () => orderItemsByIds(tickets ?? [], ticketSort.orderedIds),
-    [ticketSort.orderedIds, tickets],
-  );
+  const orderedQuests = useMemo(() => quests ?? [], [quests]);
+  const orderedTickets = useMemo(() => tickets ?? [], [tickets]);
 
   const pointTypeOptions = useMemo(
     () =>
@@ -173,12 +148,24 @@ export function ParentPage() {
       })),
     [orderedPointTypes],
   );
-  const pointTypeNameById = useMemo(
-    () => new Map(orderedPointTypes.map((pointType) => [pointType._id, pointType.name] as const)),
-    [orderedPointTypes],
+  const questGroups = useMemo(
+    () =>
+      orderedPointTypes.map((pointType) => ({
+        items: orderedQuests.filter((quest) => quest.pointTypeId === pointType._id),
+        pointType,
+      })),
+    [orderedPointTypes, orderedQuests],
+  );
+  const ticketGroups = useMemo(
+    () =>
+      orderedPointTypes.map((pointType) => ({
+        items: orderedTickets.filter((ticket) => ticket.pointTypeId === pointType._id),
+        pointType,
+      })),
+    [orderedPointTypes, orderedTickets],
   );
   const defaultPointTypeId = pointTypeOptions[0]?.value;
-  const createModalTab = getCreateModalTab(tab);
+  const createModalTab = getCreateModalTab(view);
   const editingPointType =
     editingItem?.tab === "pointTypes"
       ? orderedPointTypes.find((item) => item._id === editingItem.id) ?? null
@@ -195,10 +182,13 @@ export function ParentPage() {
   if (!data) {
     return (
       <ShellFrame>
-        <LoadingPanel label="Loading the parent admin..." />
+        <LoadingPanel label="Loading the parent app..." />
       </ShellFrame>
     );
   }
+
+  const pendingRequests = data.requests.filter((request) => request.status === "pending");
+  const isHomeView = view === "home";
 
   async function wrapAction(
     task: () => Promise<unknown>,
@@ -327,11 +317,6 @@ export function ParentPage() {
     }
   }
 
-  function handleTabChange(value: ParentTab) {
-    setTab(value);
-    closeEditorModals();
-  }
-
   function handlePointTypeDragEnd(event: DragEndEvent) {
     const nextOrder = pointTypeSort.handleDragEnd(event);
     if (!nextOrder) {
@@ -345,57 +330,52 @@ export function ParentPage() {
     );
   }
 
-  function handleQuestDragEnd(event: DragEndEvent) {
-    const nextOrder = questSort.handleDragEnd(event);
-    if (!nextOrder) {
-      return;
-    }
-
-    void wrapAction(
-      () => reorderQuestTypes({ ids: nextOrder }),
-      "Quests reordered.",
-      { onError: questSort.resetToServer },
-    );
-  }
-
-  function handleTicketDragEnd(event: DragEndEvent) {
-    const nextOrder = ticketSort.handleDragEnd(event);
-    if (!nextOrder) {
-      return;
-    }
-
-    void wrapAction(
-      () => reorderTickets({ ids: nextOrder }),
-      "Tickets reordered.",
-      { onError: ticketSort.resetToServer },
-    );
-  }
-
   return (
     <ShellFrame>
       {flash?.tone === "error" ? (
         <FlashBanner message={flash.message} tone={flash.tone} />
       ) : null}
 
-      <SectionTabs
-        items={[
-          { value: "requests", label: "Requests" },
-          { value: "pointTypes", label: "Point Types" },
-          { value: "quests", label: "Quests" },
-          { value: "tickets", label: "Tickets" },
-          { value: "screenTime", label: "Screen Time" },
-          { value: "history", label: "History" },
-        ]}
-        onChange={handleTabChange}
-        value={tab}
-      />
+      <div className="mb-6 flex items-center justify-between gap-3">
+        <div className="flex min-w-0 items-center gap-3">
+          {!isHomeView ? (
+            <Button
+              color="paper"
+              onClick={() => {
+                closeEditorModals();
+                navigate("/parent");
+              }}
+              size="sm"
+              type="button"
+            >
+              <span className="flex items-center gap-2">
+                <ArrowLeft aria-hidden="true" className="size-4" />
+                <span>Back</span>
+              </span>
+            </Button>
+          ) : (
+            <div aria-hidden="true" className="h-10 w-10 shrink-0" />
+          )}
+          {!isHomeView ? (
+            <p className="truncate font-display text-3xl text-[var(--ink)]">
+              {getParentViewTitle(view)}
+            </p>
+          ) : null}
+        </div>
 
-      {tab === "requests" ? (
-        <div className="space-y-4">
-          {data.requests.filter((request) => request.status === "pending").length > 0 ? (
-            data.requests
-              .filter((request) => request.status === "pending")
-              .map((request) => (
+        <ParentSettingsMenu
+          onNavigate={(pathname) => {
+            closeEditorModals();
+            navigate(pathname);
+          }}
+        />
+      </div>
+
+      {isHomeView ? (
+        <div className="space-y-10">
+          <div className="space-y-4">
+            {pendingRequests.length > 0 ? (
+              pendingRequests.map((request) => (
                 <Card
                   key={request._id}
                   className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between"
@@ -438,16 +418,162 @@ export function ParentPage() {
                   </div>
                 </Card>
               ))
-          ) : (
-            <EmptyState
-              body="New quest approvals will show up here."
-              title="No pending requests"
-            />
-          )}
+            ) : (
+              <EmptyState
+                body="New quest approvals will show up here."
+                title="No pending requests"
+              />
+            )}
+          </div>
+
+          <section className="space-y-4">
+            <div className="px-1">
+              <h2 className="font-display text-3xl text-[var(--ink)]">Screen Time</h2>
+            </div>
+            <div className="space-y-4">
+              {data.screenTimePolicies.map((policy) => {
+                const activeNow = isScreenTimeActiveNow(
+                  policy.lastUsageReportedAt,
+                  activityNow,
+                );
+                const extensionTicket = policy.extensionTicket;
+
+                return (
+                  <AdminFormCard key={policy._id} title={screenTargetLabel(policy.target)}>
+                    <form
+                      className="grid grid-cols-2 gap-4 md:grid-cols-4"
+                      onSubmit={(event) => {
+                        event.preventDefault();
+                        const formData = new FormData(event.currentTarget);
+                        void wrapAction(
+                          async () => {
+                            await updatePolicy({
+                              id: policy._id,
+                              displayName: readString(formData, "displayName"),
+                              baseDailyMinutes: readNumber(formData, "baseDailyMinutes"),
+                              timezone: readString(formData, "timezone"),
+                              isActive: formData.get("isActive") === "on",
+                            });
+
+                            await saveTicket({
+                              id: extensionTicket?._id,
+                              name:
+                                extensionTicket?.name ??
+                                getScreenTimeExtensionTicketName(policy.target),
+                              pointTypeId: readString(
+                                formData,
+                                "extensionPointTypeId",
+                              ) as Id<"pointTypes">,
+                              costPoints: readNumber(formData, "extensionCostPoints"),
+                              ticketKind: "screen_time_extension",
+                              screenTarget: policy.target,
+                              grantedMinutes: readNumber(
+                                formData,
+                                "extensionGrantedMinutes",
+                              ),
+                              isActive: true,
+                            });
+                          },
+                          "Screen time settings updated.",
+                        );
+                      }}
+                    >
+                      <AdminInputField
+                        defaultValue={policy.displayName}
+                        label="Display Name"
+                        name="displayName"
+                        required
+                      />
+                      <AdminInputField
+                        defaultValue={policy.baseDailyMinutes}
+                        label="Base Daily Minutes"
+                        min="1"
+                        name="baseDailyMinutes"
+                        required
+                        type="number"
+                      />
+                      <AdminInputField
+                        defaultValue={policy.timezone}
+                        label="Timezone"
+                        name="timezone"
+                        required
+                      />
+                      <div className="space-y-2">
+                        <Label className="text-sm font-extrabold text-[var(--muted)]">Active</Label>
+                        <input className="mt-4 size-5" defaultChecked={policy.isActive} name="isActive" type="checkbox" />
+                      </div>
+                      <AdminSelectField
+                        defaultValue={extensionTicket?.pointTypeId ?? defaultPointTypeId}
+                        label="Extension Point Type"
+                        name="extensionPointTypeId"
+                        options={pointTypeOptions}
+                      />
+                      <AdminInputField
+                        defaultValue={extensionTicket?.costPoints ?? 5}
+                        label="Extension Cost"
+                        min="1"
+                        name="extensionCostPoints"
+                        required
+                        type="number"
+                      />
+                      <AdminInputField
+                        defaultValue={extensionTicket?.grantedMinutes ?? 15}
+                        label="Grant Minutes"
+                        min="1"
+                        name="extensionGrantedMinutes"
+                        required
+                        type="number"
+                      />
+                      <Card className="px-4 py-4 text-sm text-[var(--muted)]" shadow="soft" tone="cream">
+                        18m play / 2m rest stays fixed in v1.
+                      </Card>
+                      <Card className="px-4 py-4 text-sm text-[var(--muted)]" shadow="soft" tone="cream">
+                        Remaining today: {formatRemainingTime(policy.remainingSeconds)}
+                      </Card>
+                      <Card className="px-4 py-4 text-sm text-[var(--muted)]" shadow="soft" tone="cream">
+                        Used today: {formatActiveTime(policy.activeUsedSeconds)}
+                      </Card>
+                      <Card className="px-4 py-4 text-sm text-[var(--muted)]" shadow="soft" tone="cream">
+                        Granted today: {policy.grantedTodayMinutes ?? 0} minutes
+                      </Card>
+                      <Card className="px-4 py-4" shadow="soft" tone="cream">
+                        <p className="text-sm text-[var(--muted)]">Activity now</p>
+                        <p
+                          className={`mt-1 font-display text-2xl ${
+                            activeNow ? "text-lime-700" : "text-[var(--ink)]"
+                          }`}
+                        >
+                          {activeNow ? "Active" : "Idle"}
+                        </p>
+                        <p className="mt-1 text-xs text-[var(--muted)]">
+                          {formatLastUsageReport(policy.lastUsageReportedAt, activityNow)}
+                        </p>
+                      </Card>
+                      <div className="col-span-2 flex flex-wrap gap-3 md:col-span-4">
+                        <Button
+                          color="paper"
+                          onClick={() =>
+                            setManualGrantDialog({
+                              displayName: policy.displayName,
+                              target: policy.target,
+                            })
+                          }
+                          type="button"
+                        >
+                          Add {MANUAL_SCREEN_TIME_MINUTES} Min
+                        </Button>
+                        <Button type="submit">Save Screen Time</Button>
+                      </div>
+                    </form>
+                  </AdminFormCard>
+                );
+              })}
+            </div>
+          </section>
         </div>
       ) : null}
 
-      {tab === "pointTypes" ? (
+      {view === "pointTypes" ? (
         <div className="space-y-5">
           <DndContext
             collisionDetection={closestCenter}
@@ -491,18 +617,26 @@ export function ParentPage() {
         </div>
       ) : null}
 
-      {tab === "quests" ? (
-        <div className="space-y-5">
-          <DndContext
-            collisionDetection={closestCenter}
-            onDragCancel={questSort.handleDragCancel}
-            onDragEnd={handleQuestDragEnd}
-            onDragStart={questSort.handleDragStart}
-            sensors={sortSensors}
-          >
-            <SortableContext items={questSort.orderedIds} strategy={verticalListSortingStrategy}>
-              <div className="space-y-5">
-                {orderedQuests.map((quest) => (
+      {view === "quests" ? (
+        orderedPointTypes.length > 0 ? (
+          <div className="space-y-8">
+            {questGroups.map(({ items, pointType }) => (
+              <PointTypeGroupedSortableSection
+                emptyLabel={`No quests in ${pointType.name} yet.`}
+                items={items}
+                key={pointType._id}
+                onReorder={(nextOrder, onError) => {
+                  void wrapAction(
+                    () =>
+                      reorderQuestTypes({
+                        ids: nextOrder as Id<"quests">[],
+                        pointTypeId: pointType._id,
+                      }),
+                    `${pointType.name} quests reordered.`,
+                    { onError },
+                  );
+                }}
+                renderItem={(quest) => (
                   <SortableAdminCard
                     id={quest._id}
                     key={quest._id}
@@ -520,34 +654,45 @@ export function ParentPage() {
                           onEdit={() => openEditModal({ tab: "quests", id: quest._id })}
                         />
                       </div>
-                      <div className="grid grid-cols-2 gap-3">
-                        <AdminSummaryField
-                          label="Point Type"
-                          value={pointTypeNameById.get(quest.pointTypeId) ?? "Unknown"}
-                        />
+                      <div className="max-w-xs">
                         <AdminSummaryField label="Reward" value={`${quest.rewardPoints} pts`} />
                       </div>
                     </div>
                   </SortableAdminCard>
-                ))}
-              </div>
-            </SortableContext>
-          </DndContext>
-        </div>
+                )}
+                sensors={sortSensors}
+                title={pointType.name}
+              />
+            ))}
+          </div>
+        ) : (
+          <EmptyState
+            body="Add a point type first, then you can organize quests inside each category."
+            title="No point types yet"
+          />
+        )
       ) : null}
 
-      {tab === "tickets" ? (
-        <div className="space-y-5">
-          <DndContext
-            collisionDetection={closestCenter}
-            onDragCancel={ticketSort.handleDragCancel}
-            onDragEnd={handleTicketDragEnd}
-            onDragStart={ticketSort.handleDragStart}
-            sensors={sortSensors}
-          >
-            <SortableContext items={ticketSort.orderedIds} strategy={verticalListSortingStrategy}>
-              <div className="space-y-5">
-                {orderedTickets.map((ticket) => (
+      {view === "tickets" ? (
+        orderedPointTypes.length > 0 ? (
+          <div className="space-y-8">
+            {ticketGroups.map(({ items, pointType }) => (
+              <PointTypeGroupedSortableSection
+                emptyLabel={`No tickets in ${pointType.name} yet.`}
+                items={items}
+                key={pointType._id}
+                onReorder={(nextOrder, onError) => {
+                  void wrapAction(
+                    () =>
+                      reorderTickets({
+                        ids: nextOrder as Id<"tickets">[],
+                        pointTypeId: pointType._id,
+                      }),
+                    `${pointType.name} tickets reordered.`,
+                    { onError },
+                  );
+                }}
+                renderItem={(ticket) => (
                   <SortableAdminCard
                     id={ticket._id}
                     key={ticket._id}
@@ -568,213 +713,24 @@ export function ParentPage() {
                           onEdit={() => openEditModal({ tab: "tickets", id: ticket._id })}
                         />
                       </div>
-                      <div className="grid grid-cols-2 gap-3">
-                        <AdminSummaryField
-                          label="Point Type"
-                          value={pointTypeNameById.get(ticket.pointTypeId) ?? "Unknown"}
-                        />
+                      <div className="max-w-xs">
                         <AdminSummaryField label="Cost" value={`${ticket.costPoints} pts`} />
                       </div>
                     </div>
                   </SortableAdminCard>
-                ))}
-              </div>
-            </SortableContext>
-          </DndContext>
-        </div>
-      ) : null}
-
-      {tab === "screenTime" ? (
-        <div className="space-y-4">
-          {data.screenTimePolicies.map((policy) => {
-            const activeNow = isScreenTimeActiveNow(
-              policy.lastUsageReportedAt,
-              activityNow,
-            );
-            const extensionTicket = policy.extensionTicket;
-
-            return (
-              <AdminFormCard key={policy._id} title={screenTargetLabel(policy.target)}>
-                <form
-                  className="grid grid-cols-2 gap-4 md:grid-cols-4"
-                  onSubmit={(event) => {
-                    event.preventDefault();
-                    const formData = new FormData(event.currentTarget);
-                    void wrapAction(
-                      async () => {
-                        await updatePolicy({
-                          id: policy._id,
-                          displayName: readString(formData, "displayName"),
-                          baseDailyMinutes: readNumber(formData, "baseDailyMinutes"),
-                          timezone: readString(formData, "timezone"),
-                          isActive: formData.get("isActive") === "on",
-                        });
-
-                        await saveTicket({
-                          id: extensionTicket?._id,
-                          name:
-                            extensionTicket?.name ??
-                            getScreenTimeExtensionTicketName(policy.target),
-                          pointTypeId: readString(
-                            formData,
-                            "extensionPointTypeId",
-                          ) as Id<"pointTypes">,
-                          costPoints: readNumber(formData, "extensionCostPoints"),
-                          ticketKind: "screen_time_extension",
-                          screenTarget: policy.target,
-                          grantedMinutes: readNumber(
-                            formData,
-                            "extensionGrantedMinutes",
-                          ),
-                          isActive: true,
-                        });
-                      },
-                      "Screen time settings updated.",
-                    );
-                  }}
-                >
-                  <AdminInputField
-                    defaultValue={policy.displayName}
-                    label="Display Name"
-                    name="displayName"
-                    required
-                  />
-                  <AdminInputField
-                    defaultValue={policy.baseDailyMinutes}
-                    label="Base Daily Minutes"
-                    min="1"
-                    name="baseDailyMinutes"
-                    required
-                    type="number"
-                  />
-                  <AdminInputField
-                    defaultValue={policy.timezone}
-                    label="Timezone"
-                    name="timezone"
-                    required
-                  />
-                  <div className="space-y-2">
-                    <Label className="text-sm font-extrabold text-[var(--muted)]">Active</Label>
-                    <input className="mt-4 size-5" defaultChecked={policy.isActive} name="isActive" type="checkbox" />
-                  </div>
-                  <AdminSelectField
-                    defaultValue={extensionTicket?.pointTypeId ?? defaultPointTypeId}
-                    label="Extension Point Type"
-                    name="extensionPointTypeId"
-                    options={pointTypeOptions}
-                  />
-                  <AdminInputField
-                    defaultValue={extensionTicket?.costPoints ?? 5}
-                    label="Extension Cost"
-                    min="1"
-                    name="extensionCostPoints"
-                    required
-                    type="number"
-                  />
-                  <AdminInputField
-                    defaultValue={extensionTicket?.grantedMinutes ?? 15}
-                    label="Grant Minutes"
-                    min="1"
-                    name="extensionGrantedMinutes"
-                    required
-                    type="number"
-                  />
-                  <Card className="px-4 py-4 text-sm text-[var(--muted)]" shadow="soft" tone="cream">
-                    18m play / 2m rest stays fixed in v1.
-                  </Card>
-                  <Card className="px-4 py-4 text-sm text-[var(--muted)]" shadow="soft" tone="cream">
-                    Remaining today: {formatRemainingTime(policy.remainingSeconds)}
-                  </Card>
-                  <Card className="px-4 py-4 text-sm text-[var(--muted)]" shadow="soft" tone="cream">
-                    Used today: {formatActiveTime(policy.activeUsedSeconds)}
-                  </Card>
-                  <Card className="px-4 py-4 text-sm text-[var(--muted)]" shadow="soft" tone="cream">
-                    Granted today: {policy.grantedTodayMinutes ?? 0} minutes
-                  </Card>
-                  <Card className="px-4 py-4" shadow="soft" tone="cream">
-                    <p className="text-sm text-[var(--muted)]">Activity now</p>
-                    <p
-                      className={`mt-1 font-display text-2xl ${
-                        activeNow ? "text-lime-700" : "text-[var(--ink)]"
-                      }`}
-                    >
-                      {activeNow ? "Active" : "Idle"}
-                    </p>
-                    <p className="mt-1 text-xs text-[var(--muted)]">
-                      {formatLastUsageReport(policy.lastUsageReportedAt, activityNow)}
-                    </p>
-                  </Card>
-                  <div className="col-span-2 flex flex-wrap gap-3 md:col-span-4">
-                    <Button
-                      color="paper"
-                      onClick={() =>
-                        setManualGrantDialog({
-                          displayName: policy.displayName,
-                          target: policy.target,
-                        })
-                      }
-                      type="button"
-                    >
-                      Add {MANUAL_SCREEN_TIME_MINUTES} Min
-                    </Button>
-                    <Button type="submit">Save Screen Time</Button>
-                  </div>
-                </form>
-              </AdminFormCard>
-            );
-          })}
-        </div>
-      ) : null}
-
-      {tab === "history" ? (
-          <div className="space-y-5">
-            {data.recentHistory.length > 0 ? (
-              historyGroups.map((group) => (
-                <section className="space-y-3" key={group.heading}>
-                  <h3 className="font-display text-2xl text-[var(--ink)]">{group.heading}</h3>
-                  <div className="space-y-3">
-                    {group.items.map((entry) => {
-                      const historyTintTheme = getHistoryEventTheme(entry.deltaPoints);
-
-                      return (
-                        <Card
-                          className="item-tint-card flex flex-col gap-1 px-4 py-4 sm:flex-row sm:items-center sm:justify-between"
-                          key={entry._id}
-                          shadow="soft"
-                          style={historyTintTheme.cardStyle}
-                          tone="soft"
-                        >
-                          <div>
-                            <p className="font-display text-2xl text-[var(--ink)]">
-                              {entry.sourceNameSnapshot}
-                            </p>
-                            <p
-                              className="text-sm font-black"
-                              style={{ color: historyTintTheme.accent }}
-                            >
-                              {formatTitleCase(entry.pointTypeNameSnapshot)}
-                            </p>
-                          </div>
-                          <p
-                            className="font-display text-3xl"
-                            style={{ color: historyTintTheme.accent }}
-                          >
-                            {formatDelta(entry.deltaPoints)}
-                          </p>
-                        </Card>
-                      );
-                    })}
-                  </div>
-                </section>
-              ))
-            ) : (
-              <EmptyState
-                body="Quest approvals and ticket spending land here."
-                title="No point events yet"
+                )}
+                sensors={sortSensors}
+                title={pointType.name}
               />
-            )}
+            ))}
           </div>
-        ) : null}
+        ) : (
+          <EmptyState
+            body="Add a point type first, then you can organize tickets inside each category."
+            title="No point types yet"
+          />
+        )
+      ) : null}
 
       {createModalTab ? (
         <FloatingCreateButton
@@ -875,6 +831,68 @@ function AdminFormCard({
       <h3 className="font-display text-3xl text-[var(--ink)]">{title}</h3>
       <div className="mt-4">{children}</div>
     </Card>
+  );
+}
+
+function PointTypeGroupedSortableSection<T extends { _id: string }>({
+  emptyLabel,
+  items,
+  onReorder,
+  renderItem,
+  sensors,
+  title,
+}: {
+  emptyLabel: string;
+  items: T[];
+  onReorder: (nextOrder: string[], onError: () => void) => void;
+  renderItem: (item: T) => ReactNode;
+  sensors: ReturnType<typeof useSensors>;
+  title: string;
+}) {
+  const itemIds = useMemo(() => items.map((item) => item._id), [items]);
+  const sort = useSortableAdminOrder(itemIds);
+  const orderedItems = useMemo(
+    () => orderItemsByIds(items, sort.orderedIds),
+    [items, sort.orderedIds],
+  );
+
+  function handleDragEnd(event: DragEndEvent) {
+    const nextOrder = sort.handleDragEnd(event);
+    if (!nextOrder) {
+      return;
+    }
+
+    onReorder(nextOrder, sort.resetToServer);
+  }
+
+  return (
+    <section className="space-y-3">
+      <div className="px-1">
+        <h3 className="font-display text-2xl text-[var(--ink)]">{title}</h3>
+      </div>
+
+      {items.length > 0 ? (
+        <DndContext
+          collisionDetection={closestCenter}
+          onDragCancel={sort.handleDragCancel}
+          onDragEnd={handleDragEnd}
+          onDragStart={sort.handleDragStart}
+          sensors={sensors}
+        >
+          <SortableContext items={sort.orderedIds} strategy={verticalListSortingStrategy}>
+            <div className="space-y-5">{orderedItems.map(renderItem)}</div>
+          </SortableContext>
+        </DndContext>
+      ) : (
+        <Card
+          className="border-dashed px-5 py-4 text-sm font-semibold text-[var(--muted)]"
+          shadow="none"
+          tone="soft"
+        >
+          {emptyLabel}
+        </Card>
+      )}
+    </section>
   );
 }
 
@@ -980,6 +998,62 @@ function AdminSummaryField({
       </p>
       <p className="mt-2 font-display text-2xl text-[var(--ink)]">{value}</p>
     </div>
+  );
+}
+
+function ParentSettingsMenu({
+  onNavigate,
+}: {
+  onNavigate: (pathname: string) => void;
+}) {
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button
+          aria-label="Open parent settings"
+          className="size-10 min-w-0 px-0"
+          color="paper"
+          size="sm"
+          type="button"
+        >
+          <Settings2 aria-hidden="true" className="size-5" />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" onCloseAutoFocus={(event) => event.preventDefault()}>
+        <DropdownMenuItem
+          onSelect={(event) => {
+            event.preventDefault();
+            onNavigate(getParentEditorPath("pointTypes"));
+          }}
+        >
+          Points
+        </DropdownMenuItem>
+        <DropdownMenuItem
+          onSelect={(event) => {
+            event.preventDefault();
+            onNavigate(getParentEditorPath("quests"));
+          }}
+        >
+          Quests
+        </DropdownMenuItem>
+        <DropdownMenuItem
+          onSelect={(event) => {
+            event.preventDefault();
+            onNavigate(getParentEditorPath("tickets"));
+          }}
+        >
+          Tickets
+        </DropdownMenuItem>
+        <DropdownMenuItem
+          onSelect={(event) => {
+            event.preventDefault();
+            onNavigate("/admin");
+          }}
+        >
+          History
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }
 
@@ -1452,12 +1526,40 @@ function getScreenTimeExtensionTicketName(target: "youtube" | "geometry_dash") {
   return `More ${screenTargetLabel(target)} Time`;
 }
 
-function getCreateModalTab(tab: ParentTab): CreateModalTab | null {
-  if (tab === "pointTypes" || tab === "quests" || tab === "tickets") {
-    return tab;
+function getCreateModalTab(view: ParentView): CreateModalTab | null {
+  if (view === "pointTypes" || view === "quests" || view === "tickets") {
+    return view;
   }
 
   return null;
+}
+
+function getParentEditorPath(view: CreateModalTab) {
+  if (view === "pointTypes") {
+    return "/parent/points";
+  }
+
+  if (view === "quests") {
+    return "/parent/quests";
+  }
+
+  return "/parent/tickets";
+}
+
+function getParentViewTitle(view: ParentView) {
+  if (view === "pointTypes") {
+    return "Points";
+  }
+
+  if (view === "quests") {
+    return "Quests";
+  }
+
+  if (view === "tickets") {
+    return "Tickets";
+  }
+
+  return "Requests";
 }
 
 function getItemEditorTitle(

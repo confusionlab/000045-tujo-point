@@ -4,6 +4,7 @@ import { Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { api } from "@convex/_generated/api";
 import { Card, FlashBanner, MascotMark } from "@/components/ui";
 import { syncRouteManifest } from "@/lib/pwa";
+import { AdminPage } from "@/routes/AdminPage";
 import { ChildPage } from "@/routes/ChildPage";
 import { ParentPage } from "@/routes/ParentPage";
 
@@ -48,7 +49,11 @@ function BootstrappedRoutes() {
       <Routes>
         <Route element={<Navigate replace to="/tutu" />} path="/" />
         <Route element={<ChildPage />} path="/tutu" />
-        <Route element={<ParentPage />} path="/parent" />
+        <Route element={<ParentPage view="home" />} path="/parent" />
+        <Route element={<ParentPage view="pointTypes" />} path="/parent/points" />
+        <Route element={<ParentPage view="quests" />} path="/parent/quests" />
+        <Route element={<ParentPage view="tickets" />} path="/parent/tickets" />
+        <Route element={<AdminPage />} path="/admin" />
       </Routes>
     </>
   );

@@ -2,6 +2,7 @@
   const OVERLAY_ID = "tutu-look-out-overlay";
   const LIMIT_OVERLAY_ID = "tutu-daily-limit-overlay";
   const TIMER_ID = "tutu-break-timer";
+  const GUIDE_DIAGNOSTICS_ID = "tujo-point-guide-diagnostics";
   const BREAK_INTERVAL_MS = 18 * 60 * 1000;
   const BREAK_DURATION_MS = 120 * 1000;
   const INACTIVITY_TIMEOUT_MS = 3 * 1000;
@@ -55,7 +56,10 @@
     lastStateRefreshAt: 0,
     purchaseBusy: false,
     activeMeowAudio: null,
-    lastMeowIndex: -1
+    lastMeowIndex: -1,
+    syncInFlightCount: 0,
+    lastSyncSucceededAt: 0,
+    lastSyncFailedAt: 0
   };
 
   applyStoredBreakState();
@@ -64,9 +68,11 @@
   const observer = new MutationObserver(() => {
     attachToVideo(findPrimaryVideo());
     debouncedRemoveShorts();
+    scheduleGuideDiagnosticsUpdate();
   });
 
   let shortsRemovalTimeoutId = null;
+  let guideDiagnosticsTimeoutId = null;
   function debouncedRemoveShorts() {
     if (shortsRemovalTimeoutId != null) {
       return;
@@ -75,6 +81,17 @@
       shortsRemovalTimeoutId = null;
       removeShortsElements();
     }, 200);
+  }
+
+  function scheduleGuideDiagnosticsUpdate(delay = 200) {
+    if (guideDiagnosticsTimeoutId != null) {
+      return;
+    }
+
+    guideDiagnosticsTimeoutId = window.setTimeout(() => {
+      guideDiagnosticsTimeoutId = null;
+      updateGuideDiagnostics();
+    }, delay);
   }
   
   const theaterModeObserver = new MutationObserver(() => {
@@ -293,6 +310,59 @@
     return entry.totalSeconds > entry.syncedSeconds;
   }
 
+  function getPendingUsageSeconds() {
+    return Object.values(state.usageBuckets).reduce(
+      (sum, entry) => sum + Math.max(0, entry.totalSeconds - entry.syncedSeconds),
+      0,
+    );
+  }
+
+  function beginSyncActivity() {
+    state.syncInFlightCount += 1;
+    updateGuideDiagnostics();
+  }
+
+  function endSyncActivity(success) {
+    state.syncInFlightCount = Math.max(0, state.syncInFlightCount - 1);
+    if (success === true) {
+      state.lastSyncSucceededAt = Date.now();
+    } else if (success === false) {
+      state.lastSyncFailedAt = Date.now();
+    }
+    updateGuideDiagnostics();
+  }
+
+  function getSyncDiagnostics() {
+    const pendingSeconds = getPendingUsageSeconds();
+
+    if (!canUseRemoteState()) {
+      return { text: "Local only", tone: "muted" };
+    }
+
+    if (state.syncInFlightCount > 0) {
+      return { text: "Sending to Convex", tone: "live" };
+    }
+
+    if (pendingSeconds > 0) {
+      const shouldRetry =
+        state.lastSyncFailedAt > 0 &&
+        (state.lastSyncSucceededAt === 0 || state.lastSyncFailedAt >= state.lastSyncSucceededAt);
+
+      return {
+        text: shouldRetry
+          ? `Retrying (${formatCompactDurationFromSeconds(pendingSeconds)} queued)`
+          : `Queued (${formatCompactDurationFromSeconds(pendingSeconds)})`,
+        tone: shouldRetry ? "warn" : "pending"
+      };
+    }
+
+    if (state.lastSyncSucceededAt > 0) {
+      return { text: "Synced with Convex", tone: "ok" };
+    }
+
+    return { text: "Convex connected", tone: "ok" };
+  }
+
   function isScreenTimeActive() {
     return state.dailyState?.isActive !== false;
   }
@@ -365,6 +435,7 @@
       disableScreenTime();
     }
     updateTimerDisplay();
+    updateGuideDiagnostics();
   }
 
   function findPrimaryVideo() {
@@ -449,12 +520,16 @@
     state.lastStateRefreshAt = Date.now();
     try {
       await flushUsageBuckets({ includeCurrentBucket: true });
+      beginSyncActivity();
       const response = await fetch(`${API_BASE_URL}/adapter/state?target=${TARGET}`);
       if (!response.ok) {
+        endSyncActivity(false);
         return state.dailyState;
       }
       applyDailyState(await response.json());
+      endSyncActivity(true);
     } catch {
+      endSyncActivity(false);
       // keep local fallback state
     }
     return state.dailyState;
@@ -489,6 +564,7 @@
     const hasClosedPendingBucket = Object.entries(state.usageBuckets).some(
       ([bucketKey, usageEntry]) => bucketKey !== bucket.key && hasPendingUsage(usageEntry),
     );
+    updateGuideDiagnostics();
     if (hasClosedPendingBucket) {
       void flushUsageBuckets({ includeCurrentBucket: false });
     }
@@ -508,6 +584,7 @@
 
     for (const [bucketKey, entry] of pendingBuckets) {
       try {
+        beginSyncActivity();
         const response = await fetch(`${API_BASE_URL}/adapter/report-usage`, {
           method: "POST",
           headers: {
@@ -521,12 +598,14 @@
           })
         });
         if (!response.ok) {
+          endSyncActivity(false);
           continue;
         }
 
         applyDailyState(await response.json());
         const latestEntry = state.usageBuckets[bucketKey];
         if (!latestEntry) {
+          endSyncActivity(true);
           continue;
         }
 
@@ -538,7 +617,9 @@
           state.usageBuckets[bucketKey] = latestEntry;
         }
         persistUsageBuckets();
+        endSyncActivity(true);
       } catch {
+        endSyncActivity(false);
         // ignore sync failures and retry later with the stored cumulative total
       }
     }
@@ -593,6 +674,7 @@
     });
     persistDailyState();
     queueUsageSeconds(wholeSeconds);
+    updateGuideDiagnostics();
   }
 
   async function purchaseMoreTime() {
@@ -609,6 +691,7 @@
     state.purchaseBusy = true;
     try {
       await flushUsageBuckets({ includeCurrentBucket: true });
+      beginSyncActivity();
       const response = await fetch(`${API_BASE_URL}/adapter/purchase-extension`, {
         method: "POST",
         headers: {
@@ -618,17 +701,20 @@
       });
       const body = await response.json().catch(() => ({}));
       if (!response.ok) {
+        endSyncActivity(false);
         return {
           ok: false,
           message: typeof body.error === "string" ? body.error.replaceAll("_", " ") : "Purchase failed."
         };
       }
       applyDailyState(body);
+      endSyncActivity(true);
       return {
         ok: true,
         message: `Added ${body.purchaseTicket?.grantedMinutes ?? DEFAULT_EXTENSION_MINUTES} more minutes.`
       };
     } catch {
+      endSyncActivity(false);
       return { ok: false, message: "Purchase failed." };
     } finally {
       state.purchaseBusy = false;
@@ -1386,7 +1472,7 @@
       restoreDailyLimitIfNeeded();
       updateTimerDisplay();
     });
-    addSettingsToggle();
+    updateGuideDiagnostics();
     startTimerUpdates();
     
     // Initial theater mode setup with delay
@@ -1417,6 +1503,10 @@
     if (shortsRemovalTimeoutId != null) {
       clearTimeout(shortsRemovalTimeoutId);
       shortsRemovalTimeoutId = null;
+    }
+    if (guideDiagnosticsTimeoutId != null) {
+      clearTimeout(guideDiagnosticsTimeoutId);
+      guideDiagnosticsTimeoutId = null;
     }
     observer.disconnect();
     theaterModeObserver.disconnect();
@@ -1999,7 +2089,324 @@
     return `${minutes}:${seconds.toString().padStart(2, "0")}`;
   }
 
+  function formatCompactDurationFromSeconds(totalSeconds) {
+    const safeSeconds = Math.max(0, Math.floor(Number(totalSeconds) || 0));
+    const hours = Math.floor(safeSeconds / 3600);
+    const minutes = Math.floor((safeSeconds % 3600) / 60);
+    const seconds = safeSeconds % 60;
+
+    if (hours > 0) {
+      return minutes > 0 ? `${hours}h ${minutes}m` : `${hours}h`;
+    }
+    if (minutes > 0) {
+      return seconds > 0 && safeSeconds < 600 ? `${minutes}m ${seconds}s` : `${minutes}m`;
+    }
+    return `${seconds}s`;
+  }
+
+  function isCountingPlaybackActive() {
+    const video = state.video;
+    return Boolean(
+      isScreenTimeActive() &&
+      video &&
+      !video.paused &&
+      !video.ended &&
+      video.readyState >= 2 &&
+      !state.overlayActive &&
+      !state.limitOverlayActive,
+    );
+  }
+
+  function getGuideStatusSummary() {
+    if (!isScreenTimeActive()) {
+      return { text: "Screen time off", pill: "OFF", tone: "muted" };
+    }
+
+    if (state.limitOverlayActive || state.dailyState.remainingSeconds <= 0) {
+      return { text: "Daily limit reached", pill: "LIMIT", tone: "warn" };
+    }
+
+    if (state.overlayActive) {
+      return {
+        text: `Eye break live (${formatTime(getRemainingBreakMs())} left)`,
+        pill: "BREAK",
+        tone: "warn"
+      };
+    }
+
+    if (isCountingPlaybackActive()) {
+      return { text: "Counting now", pill: "COUNTING", tone: "live" };
+    }
+
+    if (state.video) {
+      if (state.video.ended) {
+        return { text: "Video ended", pill: "IDLE", tone: "muted" };
+      }
+      if (state.video.paused) {
+        return { text: "Video paused", pill: "PAUSED", tone: "pending" };
+      }
+      return { text: "Waiting for playback", pill: "READY", tone: "pending" };
+    }
+
+    return { text: "No video detected", pill: "IDLE", tone: "muted" };
+  }
+
+  function getTodayUsageSummary() {
+    const used = formatCompactDurationFromSeconds(state.dailyState.activeUsedSeconds);
+    return `${used} used, ${formatRemainingMinutes(state.dailyState.remainingSeconds)} left`;
+  }
+
+  function getNextBreakSummary() {
+    if (!isScreenTimeActive()) {
+      return "Screen time off";
+    }
+
+    if (state.limitOverlayActive || state.dailyState.remainingSeconds <= 0) {
+      return "Daily limit active";
+    }
+
+    if (state.overlayActive) {
+      return `Now (${formatTime(getRemainingBreakMs())} left)`;
+    }
+
+    const remainingMs = Math.max(0, BREAK_INTERVAL_MS - state.accumulatedMs);
+    const countdown = formatTime(remainingMs);
+
+    if (isCountingPlaybackActive()) {
+      return countdown;
+    }
+
+    if (state.video) {
+      return `${countdown} when playback resumes`;
+    }
+
+    return `${countdown} once a video starts`;
+  }
+
+  function applyDiagnosticTone(element, tone) {
+    if (!element) {
+      return;
+    }
+
+    switch (tone) {
+      case "live":
+        element.style.color = "#f0c56a";
+        break;
+      case "warn":
+        element.style.color = "#f6c46f";
+        break;
+      case "pending":
+        element.style.color = "var(--yt-spec-text-secondary, #aaaaaa)";
+        break;
+      case "ok":
+        element.style.color = "#8dd1a7";
+        break;
+      default:
+        element.style.color = "var(--yt-spec-text-primary, #f1f1f1)";
+        break;
+    }
+  }
+
+  function findGuideDiagnosticsMountPoint() {
+    return (
+      document.querySelector("ytd-app")?.querySelector("ytd-guide-renderer #sections") ||
+      document.querySelector("ytd-app")?.querySelector("ytd-guide-renderer")
+    );
+  }
+
+  function insertGuideDiagnostics(panel, mountPoint) {
+    const referenceNode = mountPoint.children[1] || null;
+    if (referenceNode) {
+      mountPoint.insertBefore(panel, referenceNode);
+      return;
+    }
+    mountPoint.appendChild(panel);
+  }
+
+  function createGuideDiagnosticsRow(labelText, key) {
+    const row = document.createElement("div");
+    row.style.display = "grid";
+    row.style.gridTemplateColumns = "78px minmax(0, 1fr)";
+    row.style.alignItems = "start";
+    row.style.gap = "10px";
+
+    const label = document.createElement("div");
+    label.textContent = labelText;
+    label.style.fontSize = "11px";
+    label.style.letterSpacing = "0.08em";
+    label.style.textTransform = "uppercase";
+    label.style.color = "var(--yt-spec-text-secondary, #aaaaaa)";
+
+    const value = document.createElement("div");
+    value.dataset.key = key;
+    value.style.fontSize = "13px";
+    value.style.lineHeight = "1.35";
+    value.style.color = "var(--yt-spec-text-primary, #f1f1f1)";
+    value.style.wordBreak = "break-word";
+
+    row.appendChild(label);
+    row.appendChild(value);
+    return row;
+  }
+
+  function createGuideDiagnosticsCard() {
+    const panel = document.createElement("div");
+    panel.id = GUIDE_DIAGNOSTICS_ID;
+    panel.style.display = "flex";
+    panel.style.flexDirection = "column";
+    panel.style.gap = "12px";
+    panel.style.margin = "12px";
+    panel.style.padding = "14px";
+    panel.style.borderRadius = "18px";
+    panel.style.background =
+      "linear-gradient(180deg, rgba(35, 29, 20, 0.96), rgba(18, 17, 15, 0.98))";
+    panel.style.border = "1px solid rgba(240, 197, 106, 0.18)";
+    panel.style.boxShadow = "0 16px 40px rgba(0, 0, 0, 0.18)";
+    panel.style.boxSizing = "border-box";
+
+    const accent = document.createElement("div");
+    accent.style.width = "100%";
+    accent.style.height = "3px";
+    accent.style.borderRadius = "999px";
+    accent.style.background = "linear-gradient(90deg, #f0b63f, #f6dfa0)";
+
+    const header = document.createElement("div");
+    header.style.display = "flex";
+    header.style.alignItems = "center";
+    header.style.justifyContent = "space-between";
+    header.style.gap = "10px";
+
+    const titleWrap = document.createElement("div");
+    titleWrap.style.display = "flex";
+    titleWrap.style.flexDirection = "column";
+    titleWrap.style.gap = "2px";
+
+    const eyebrow = document.createElement("div");
+    eyebrow.textContent = "TuJo Point";
+    eyebrow.style.fontSize = "14px";
+    eyebrow.style.fontWeight = "700";
+    eyebrow.style.color = "#fff5dc";
+
+    const caption = document.createElement("div");
+    caption.textContent = "Live screen-time diagnostics";
+    caption.style.fontSize = "12px";
+    caption.style.color = "rgba(255, 245, 220, 0.68)";
+
+    titleWrap.appendChild(eyebrow);
+    titleWrap.appendChild(caption);
+
+    const pill = document.createElement("div");
+    pill.dataset.role = "status-pill";
+    pill.style.padding = "5px 9px";
+    pill.style.borderRadius = "999px";
+    pill.style.border = "1px solid rgba(255, 255, 255, 0.08)";
+    pill.style.background = "rgba(255, 255, 255, 0.06)";
+    pill.style.fontSize = "11px";
+    pill.style.fontWeight = "700";
+    pill.style.letterSpacing = "0.08em";
+
+    header.appendChild(titleWrap);
+    header.appendChild(pill);
+
+    const rows = document.createElement("div");
+    rows.style.display = "flex";
+    rows.style.flexDirection = "column";
+    rows.style.gap = "10px";
+    rows.appendChild(createGuideDiagnosticsRow("Status", "status"));
+    rows.appendChild(createGuideDiagnosticsRow("Today", "today"));
+    rows.appendChild(createGuideDiagnosticsRow("Next break", "nextBreak"));
+    rows.appendChild(createGuideDiagnosticsRow("Convex", "sync"));
+
+    const button = document.createElement("button");
+    button.type = "button";
+    button.dataset.role = "timer-toggle";
+    button.style.border = "1px solid rgba(240, 197, 106, 0.22)";
+    button.style.borderRadius = "999px";
+    button.style.padding = "10px 12px";
+    button.style.background = "rgba(255, 255, 255, 0.04)";
+    button.style.color = "#fff5dc";
+    button.style.fontSize = "12px";
+    button.style.fontWeight = "600";
+    button.style.cursor = "pointer";
+    button.style.textAlign = "left";
+    button.addEventListener("click", (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      setTimerVisibility(!state.timerVisible);
+      updateGuideDiagnostics();
+    });
+
+    panel.appendChild(accent);
+    panel.appendChild(header);
+    panel.appendChild(rows);
+    panel.appendChild(button);
+    return panel;
+  }
+
+  function ensureGuideDiagnosticsCard() {
+    const mountPoint = findGuideDiagnosticsMountPoint();
+    if (!mountPoint) {
+      scheduleGuideDiagnosticsUpdate(1000);
+      return null;
+    }
+
+    let panel = document.getElementById(GUIDE_DIAGNOSTICS_ID);
+    if (!panel) {
+      panel = createGuideDiagnosticsCard();
+      insertGuideDiagnostics(panel, mountPoint);
+      return panel;
+    }
+
+    if (panel.parentNode !== mountPoint) {
+      insertGuideDiagnostics(panel, mountPoint);
+    }
+
+    return panel;
+  }
+
+  function updateGuideDiagnostics() {
+    const panel = ensureGuideDiagnosticsCard();
+    if (!panel) {
+      return;
+    }
+
+    const status = getGuideStatusSummary();
+    const sync = getSyncDiagnostics();
+
+    const pill = panel.querySelector('[data-role="status-pill"]');
+    if (pill) {
+      pill.textContent = status.pill;
+      applyDiagnosticTone(pill, status.tone);
+    }
+
+    const statusValue = panel.querySelector('[data-key="status"]');
+    const todayValue = panel.querySelector('[data-key="today"]');
+    const nextBreakValue = panel.querySelector('[data-key="nextBreak"]');
+    const syncValue = panel.querySelector('[data-key="sync"]');
+    const toggleButton = panel.querySelector('[data-role="timer-toggle"]');
+
+    if (statusValue) {
+      statusValue.textContent = status.text;
+      applyDiagnosticTone(statusValue, status.tone);
+    }
+    if (todayValue) {
+      todayValue.textContent = getTodayUsageSummary();
+    }
+    if (nextBreakValue) {
+      nextBreakValue.textContent = getNextBreakSummary();
+    }
+    if (syncValue) {
+      syncValue.textContent = sync.text;
+      applyDiagnosticTone(syncValue, sync.tone);
+    }
+    if (toggleButton) {
+      toggleButton.textContent = state.timerVisible ? "Hide floating timer" : "Show floating timer";
+      toggleButton.setAttribute("aria-pressed", state.timerVisible ? "true" : "false");
+    }
+  }
+
   function updateTimerDisplay() {
+    updateGuideDiagnostics();
     if (!state.timerVisible || !isScreenTimeActive()) {
       removeTimerDisplay();
       return;
@@ -2114,72 +2521,6 @@
       stopTimerUpdates();
       removeTimerDisplay();
     }
-  }
-
-  function addSettingsToggle() {
-    // Try to find YouTube settings menu and add our toggle
-    const findSettingsMenu = () => {
-      // YouTube settings menu can be accessed via various selectors
-      // We'll inject into the guide menu or settings menu
-      const guideMenu = document.querySelector("ytd-app")?.querySelector("ytd-guide-renderer");
-      if (!guideMenu) {
-        window.setTimeout(findSettingsMenu, 1000);
-        return;
-      }
-
-      // Check if toggle already exists
-      if (document.getElementById("tutu-settings-item")) {
-        return;
-      }
-
-      // Create settings item
-      const settingsItem = document.createElement("ytd-guide-entry-renderer");
-      settingsItem.id = "tutu-settings-item";
-      settingsItem.style.display = "flex";
-      settingsItem.style.alignItems = "center";
-      settingsItem.style.padding = "10px 16px";
-      settingsItem.style.cursor = "pointer";
-      
-      const icon = document.createElement("span");
-      icon.textContent = "⏱️";
-      icon.style.marginRight = "16px";
-      icon.style.fontSize = "20px";
-      
-      const label = document.createElement("span");
-      label.textContent = state.timerVisible ? "Hide Break Timer" : "Show Break Timer";
-      label.style.color = "var(--yt-spec-text-primary, #fff)";
-      
-      settingsItem.appendChild(icon);
-      settingsItem.appendChild(label);
-      
-      settingsItem.addEventListener("click", (e) => {
-        e.preventDefault();
-        e.stopPropagation();
-        const newVisibility = !state.timerVisible;
-        setTimerVisibility(newVisibility);
-        label.textContent = newVisibility ? "Hide Break Timer" : "Show Break Timer";
-      });
-
-      // Try to insert after settings or at end of guide menu
-      const settingsEntry = guideMenu.querySelector('ytd-guide-entry-renderer[href*="/account"]') ||
-                           guideMenu.querySelector('ytd-guide-entry-renderer:last-child');
-      if (settingsEntry && settingsEntry.parentNode) {
-        settingsEntry.parentNode.insertBefore(settingsItem, settingsEntry.nextSibling);
-      } else {
-        guideMenu.appendChild(settingsItem);
-      }
-    };
-
-    // Wait for page to be ready
-    if (document.readyState === "loading") {
-      document.addEventListener("DOMContentLoaded", findSettingsMenu);
-    } else {
-      window.setTimeout(findSettingsMenu, 1000);
-    }
-
-    // Also watch for navigation changes
-    window.addEventListener("yt-navigate-finish", () => {
-      window.setTimeout(findSettingsMenu, 1000);
-    });
+    updateGuideDiagnostics();
   }
 })();

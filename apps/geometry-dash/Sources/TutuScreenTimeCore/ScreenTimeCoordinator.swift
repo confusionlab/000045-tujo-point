@@ -9,6 +9,7 @@ public final class ScreenTimeCoordinator {
     private let overlayController: OverlayController
     private let meowPlayer: MeowPlayer
     private let screenTimeClient: ScreenTimeAPIClient
+    private let statusBarController: StatusBarController
 
     private var timer: Timer?
     private var wasGameRunning: Bool = false
@@ -24,6 +25,7 @@ public final class ScreenTimeCoordinator {
         self.overlayController = OverlayController()
         self.meowPlayer = MeowPlayer()
         self.screenTimeClient = ScreenTimeAPIClient(target: "geometry_dash", displayName: "Geometry Dash")
+        self.statusBarController = StatusBarController()
     }
 
     init(
@@ -32,6 +34,7 @@ public final class ScreenTimeCoordinator {
         processController: ProcessController = ProcessController(),
         overlayController: OverlayController = OverlayController(),
         meowPlayer: MeowPlayer = MeowPlayer(),
+        statusBarController: StatusBarController = StatusBarController(),
         screenTimeClient: ScreenTimeAPIClient = ScreenTimeAPIClient(
             target: "geometry_dash",
             displayName: "Geometry Dash"
@@ -42,6 +45,7 @@ public final class ScreenTimeCoordinator {
         self.processController = processController
         self.overlayController = overlayController
         self.meowPlayer = meowPlayer
+        self.statusBarController = statusBarController
         self.screenTimeClient = screenTimeClient
     }
 
@@ -52,7 +56,12 @@ public final class ScreenTimeCoordinator {
         ])
 
         Task {
-            _ = await screenTimeClient.refreshIfNeeded(force: true)
+            let currentState = await screenTimeClient.refreshIfNeeded(force: true)
+            await self.updateStatusSnapshot(
+                gameExists: false,
+                gameFrontmost: false,
+                currentState: currentState
+            )
         }
 
         timer = Timer.scheduledTimer(withTimeInterval: 1.0, repeats: true) { [weak self] _ in
@@ -96,12 +105,17 @@ public final class ScreenTimeCoordinator {
         }
 
         let screenTimeState = await screenTimeClient.currentState()
+        let gameFrontmost = gameExists && detector.isGameFrontmost()
         guard screenTimeState.isActive else {
             resetScreenTimeEnforcement()
+            await updateStatusSnapshot(
+                gameExists: gameExists,
+                gameFrontmost: gameFrontmost,
+                currentState: screenTimeState
+            )
             return
         }
 
-        let gameFrontmost = gameExists && detector.isGameFrontmost()
         let pausedAlive = processController.anyAlive(in: breakEnforcer.pausedPIDs)
 
         let decision = breakEnforcer.tick(
@@ -118,6 +132,12 @@ public final class ScreenTimeCoordinator {
             decision: decision,
             currentGamePIDs: gamePIDs,
             currentState: screenTimeState
+        )
+        let finalState = await screenTimeClient.currentState()
+        await updateStatusSnapshot(
+            gameExists: gameExists,
+            gameFrontmost: gameFrontmost,
+            currentState: finalState
         )
     }
 
@@ -339,5 +359,30 @@ public final class ScreenTimeCoordinator {
             .map(String.init)
             .sorted()
             .joined(separator: ",")
+    }
+
+    private func updateStatusSnapshot(
+        gameExists: Bool,
+        gameFrontmost: Bool,
+        currentState: ScreenTimeState
+    ) async {
+        let diagnostics = await screenTimeClient.diagnostics()
+        let snapshot = ScreenTimeMenuSnapshot(
+            displayName: currentState.displayName,
+            isScreenTimeActive: currentState.isActive,
+            isGameDetected: gameExists,
+            isGameFrontmost: gameFrontmost,
+            isBreakActive: breakEnforcer.isBreakActive,
+            breakRemainingSeconds: breakEnforcer.isBreakActive
+                ? max(0, breakEnforcer.breakDurationSeconds - breakEnforcer.breakElapsedSeconds)
+                : nil,
+            isDailyLimitActive: isDailyLimitActive,
+            activeUsedSeconds: currentState.activeUsedSeconds,
+            secondsUntilBreak: breakEnforcer.isBreakActive
+                ? nil
+                : max(0, breakEnforcer.triggerSeconds - breakEnforcer.activeSeconds),
+            syncDiagnostics: diagnostics
+        )
+        statusBarController.update(with: snapshot)
     }
 }

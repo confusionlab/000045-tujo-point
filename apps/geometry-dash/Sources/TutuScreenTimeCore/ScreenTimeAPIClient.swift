@@ -106,6 +106,20 @@ private struct UsageBucketState: Codable {
     var syncedSeconds: Int
 }
 
+enum ScreenTimeClientSyncPhase {
+    case localOnly
+    case connected
+    case sending
+    case queued
+    case retrying
+    case synced
+}
+
+struct ScreenTimeClientDiagnostics {
+    let phase: ScreenTimeClientSyncPhase
+    let pendingUsageSeconds: Int
+}
+
 actor ScreenTimeAPIClient {
     private let target: String
     private let displayName: String
@@ -117,6 +131,9 @@ actor ScreenTimeAPIClient {
     private var state: ScreenTimeState
     private var usageBuckets: [String: UsageBucketState]
     private var lastRefreshAt: Date?
+    private var networkActivityCount: Int = 0
+    private var lastSuccessfulSyncAt: Date?
+    private var lastFailedSyncAt: Date?
 
     init(
         target: String,
@@ -159,6 +176,43 @@ actor ScreenTimeAPIClient {
         return state
     }
 
+    func diagnostics() -> ScreenTimeClientDiagnostics {
+        let pendingUsageSeconds = usageBuckets.values.reduce(into: 0) { partialResult, bucket in
+            partialResult += max(0, bucket.totalSeconds - bucket.syncedSeconds)
+        }
+
+        guard configuration.siteURL != nil else {
+            return ScreenTimeClientDiagnostics(phase: .localOnly, pendingUsageSeconds: pendingUsageSeconds)
+        }
+
+        if networkActivityCount > 0 {
+            return ScreenTimeClientDiagnostics(phase: .sending, pendingUsageSeconds: pendingUsageSeconds)
+        }
+
+        if pendingUsageSeconds > 0 {
+            let shouldRetry = {
+                guard let lastFailedSyncAt else {
+                    return false
+                }
+                guard let lastSuccessfulSyncAt else {
+                    return true
+                }
+                return lastFailedSyncAt >= lastSuccessfulSyncAt
+            }()
+
+            return ScreenTimeClientDiagnostics(
+                phase: shouldRetry ? .retrying : .queued,
+                pendingUsageSeconds: pendingUsageSeconds
+            )
+        }
+
+        if lastSuccessfulSyncAt != nil {
+            return ScreenTimeClientDiagnostics(phase: .synced, pendingUsageSeconds: pendingUsageSeconds)
+        }
+
+        return ScreenTimeClientDiagnostics(phase: .connected, pendingUsageSeconds: pendingUsageSeconds)
+    }
+
     func refreshIfNeeded(force: Bool = false) async -> ScreenTimeState {
         rollOverLocalDateIfNeeded()
 
@@ -175,12 +229,16 @@ actor ScreenTimeAPIClient {
             let requestURL = siteURL
                 .appendingPathComponent("adapter/state")
                 .appending(queryItems: [URLQueryItem(name: "target", value: target)])
+            beginNetworkActivity()
+            defer { endNetworkActivity() }
             let (data, _) = try await session.data(from: requestURL)
             let remoteState = try JSONDecoder().decode(ScreenTimeState.self, from: data)
             state = remoteState.withPurchaseAvailability()
             persistState()
             lastRefreshAt = Date()
+            recordSyncSuccess()
         } catch {
+            recordSyncFailure()
             Logger.log("screen_time_refresh_failed", fields: ["error": String(describing: error)])
         }
 
@@ -228,18 +286,23 @@ actor ScreenTimeAPIClient {
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.httpBody = try JSONSerialization.data(withJSONObject: ["target": target])
 
+        beginNetworkActivity()
+        defer { endNetworkActivity() }
         let (data, response) = try await session.data(for: request)
         guard let httpResponse = response as? HTTPURLResponse else {
+            recordSyncFailure()
             throw ScreenTimeClientError.invalidResponse
         }
 
         guard (200..<300).contains(httpResponse.statusCode) else {
             let errorMessage = (try? JSONSerialization.jsonObject(with: data) as? [String: Any])?["error"] as? String
+            recordSyncFailure()
             throw ScreenTimeClientError.server(errorMessage ?? "purchase_failed")
         }
 
         state = try JSONDecoder().decode(ScreenTimeState.self, from: data).withPurchaseAvailability()
         persistState()
+        recordSyncSuccess()
         return state
     }
 
@@ -319,15 +382,20 @@ actor ScreenTimeAPIClient {
         )
 
         do {
+            beginNetworkActivity()
+            defer { endNetworkActivity() }
             let (data, response) = try await session.data(for: request)
             guard let httpResponse = response as? HTTPURLResponse, (200..<300).contains(httpResponse.statusCode) else {
+                recordSyncFailure()
                 Logger.log("screen_time_usage_sync_failed", fields: ["bucket": bucketKey])
                 return false
             }
             state = try JSONDecoder().decode(ScreenTimeState.self, from: data).withPurchaseAvailability()
             persistState()
+            recordSyncSuccess()
             return true
         } catch {
+            recordSyncFailure()
             Logger.log("screen_time_usage_sync_failed", fields: ["error": String(describing: error)])
             return false
         }
@@ -361,6 +429,22 @@ actor ScreenTimeAPIClient {
         usageBuckets = usageBuckets.filter { bucketKey, bucketState in
             bucketKey == currentBucketKey || bucketState.totalSeconds > bucketState.syncedSeconds
         }
+    }
+
+    private func beginNetworkActivity() {
+        networkActivityCount += 1
+    }
+
+    private func endNetworkActivity() {
+        networkActivityCount = max(0, networkActivityCount - 1)
+    }
+
+    private func recordSyncSuccess() {
+        lastSuccessfulSyncAt = Date()
+    }
+
+    private func recordSyncFailure() {
+        lastFailedSyncAt = Date()
     }
 
     private func rollOverLocalDateIfNeeded() {

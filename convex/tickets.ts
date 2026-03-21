@@ -1,4 +1,5 @@
 import { v } from "convex/values";
+import type { Id } from "./_generated/dataModel";
 import { mutation } from "./_generated/server";
 import { screenTargetValidator, ticketKindValidator } from "./constants";
 import { pickRandomTintColor } from "./lib/tintColors";
@@ -29,6 +30,17 @@ export const upsert = mutation({
         throw new Error("ticket_not_found");
       }
 
+      const movedGenericCategory =
+        args.ticketKind === "generic" &&
+        (existing.ticketKind !== "generic" ||
+          existing.pointTypeId !== args.pointTypeId ||
+          (!existing.isActive && args.isActive));
+      const movedExtensionCategory =
+        args.ticketKind === "screen_time_extension" &&
+        (existing.ticketKind !== "screen_time_extension" ||
+          existing.screenTarget !== args.screenTarget ||
+          (!existing.isActive && args.isActive));
+
       await ctx.db.patch(args.id, {
         name: args.name,
         tintColor: existing.tintColor ?? pickRandomTintColor(),
@@ -37,7 +49,11 @@ export const upsert = mutation({
         ticketKind: args.ticketKind,
         screenTarget: args.screenTarget,
         grantedMinutes: args.grantedMinutes,
-        sortOrder: args.sortOrder ?? existing.sortOrder,
+        sortOrder:
+          args.sortOrder ??
+          (movedGenericCategory || movedExtensionCategory
+            ? getNextSortOrder(existingItems, args.ticketKind, args.pointTypeId)
+            : existing.sortOrder),
         isActive: args.isActive,
       });
       return args.id;
@@ -51,7 +67,9 @@ export const upsert = mutation({
       ticketKind: args.ticketKind,
       screenTarget: args.screenTarget,
       grantedMinutes: args.grantedMinutes,
-      sortOrder: args.sortOrder ?? getNextSortOrder(existingItems, args.ticketKind),
+      sortOrder:
+        args.sortOrder ??
+        getNextSortOrder(existingItems, args.ticketKind, args.pointTypeId),
       isActive: args.isActive,
     });
   },
@@ -59,13 +77,17 @@ export const upsert = mutation({
 
 export const reorder = mutation({
   args: {
+    pointTypeId: v.id("pointTypes"),
     ids: v.array(v.id("tickets")),
   },
   handler: async (ctx, args) => {
     const existingItems = await ctx.db.query("tickets").collect();
     const genericItems = sortByOrder(
       existingItems.filter(
-        (item) => item.isActive && item.ticketKind === "generic",
+        (item) =>
+          item.isActive &&
+          item.ticketKind === "generic" &&
+          item.pointTypeId === args.pointTypeId,
       ),
     );
     const genericItemsById = new Map(
@@ -89,26 +111,10 @@ export const reorder = mutation({
       ...args.ids.map((id) => genericItemsById.get(String(id))!),
       ...genericItems.filter((item) => !submittedIds.has(String(item._id))),
     ];
-    const extensionItems = existingItems
-      .filter(
-        (item) =>
-          item.isActive && item.ticketKind === "screen_time_extension",
-      )
-      .sort((left, right) =>
-        getExtensionSortKey(left.screenTarget).localeCompare(
-          getExtensionSortKey(right.screenTarget),
-        ),
-      );
 
     for (const [index, ticket] of orderedGenericItems.entries()) {
       await ctx.db.patch(ticket._id, {
         sortOrder: (index + 1) * SORT_ORDER_STEP,
-      });
-    }
-
-    for (const [index, ticket] of extensionItems.entries()) {
-      await ctx.db.patch(ticket._id, {
-        sortOrder: EXTENSION_SORT_BASE + (index + 1) * SORT_ORDER_STEP,
       });
     }
 
@@ -129,13 +135,19 @@ export const archive = mutation({
 function getNextSortOrder(
   items: Array<{
     isActive: boolean;
+    pointTypeId: Id<"pointTypes">;
+    screenTarget?: "youtube" | "geometry_dash";
     sortOrder: number;
     ticketKind: "generic" | "screen_time_extension";
   }>,
   ticketKind: "generic" | "screen_time_extension",
+  pointTypeId: Id<"pointTypes">,
 ) {
   const relevantItems = items.filter(
-    (item) => item.isActive && item.ticketKind === ticketKind,
+    (item) =>
+      item.isActive &&
+      item.ticketKind === ticketKind &&
+      (ticketKind === "screen_time_extension" || item.pointTypeId === pointTypeId),
   );
   const baseSortOrder =
     ticketKind === "screen_time_extension" ? EXTENSION_SORT_BASE : 0;
@@ -146,19 +158,6 @@ function getNextSortOrder(
 
   return maxSortOrder + SORT_ORDER_STEP;
 }
-
-function getExtensionSortKey(screenTarget: string | undefined) {
-  if (screenTarget === "youtube") {
-    return "0-youtube";
-  }
-
-  if (screenTarget === "geometry_dash") {
-    return "1-geometry_dash";
-  }
-
-  return `2-${screenTarget ?? "unknown"}`;
-}
-
 export const useTicket = mutation({
   args: {
     ticketId: v.id("tickets"),
