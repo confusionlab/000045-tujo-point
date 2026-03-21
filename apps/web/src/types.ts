@@ -31,5 +31,8 @@ export type ScreenTimeSnapshot = Doc<"screenTimePolicies"> & {
     costPoints: number;
     grantedMinutes: number;
     pointTypeId: Id<"pointTypes">;
+    pointTypeName: string;
+    pointBalance: number;
+    isAvailable: boolean;
   } | null;
 };

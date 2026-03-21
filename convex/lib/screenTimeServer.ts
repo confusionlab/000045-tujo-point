@@ -1,12 +1,57 @@
 import type { Id } from "../_generated/dataModel";
+import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { DEFAULT_TIMEZONE, type ScreenTarget } from "../constants";
 import { getLocalDateKey } from "./date";
-import { buildBalanceMap } from "./state";
 
-export async function getPolicyOrThrow(ctx: any, target: ScreenTarget) {
+type ScreenTimeReadCtx = QueryCtx | MutationCtx;
+
+async function getPointBalance(
+  ctx: ScreenTimeReadCtx,
+  pointTypeId: Id<"pointTypes">,
+) {
+  let balance = 0;
+
+  for await (const event of ctx.db
+    .query("pointEventHistory")
+    .withIndex("by_pointTypeId_occurredAt", (q) => q.eq("pointTypeId", pointTypeId))) {
+    balance += event.deltaPoints;
+  }
+
+  return balance;
+}
+
+async function buildPurchaseTicketSnapshot(
+  ctx: ScreenTimeReadCtx,
+  ticket: {
+    _id: Id<"tickets">;
+    name: string;
+    costPoints: number;
+    grantedMinutes?: number;
+    pointTypeId: Id<"pointTypes">;
+  },
+  remainingSeconds: number,
+) {
+  const pointType = await ctx.db.get(ticket.pointTypeId);
+  if (!pointType) {
+    throw new Error("point_type_not_found");
+  }
+
+  return {
+    id: ticket._id,
+    name: ticket.name,
+    costPoints: ticket.costPoints,
+    grantedMinutes: ticket.grantedMinutes ?? 0,
+    pointTypeId: ticket.pointTypeId,
+    pointTypeName: pointType.name,
+    pointBalance: await getPointBalance(ctx, ticket.pointTypeId),
+    isAvailable: remainingSeconds <= 0,
+  };
+}
+
+export async function getPolicyOrThrow(ctx: ScreenTimeReadCtx, target: ScreenTarget) {
   const policy = await ctx.db
     .query("screenTimePolicies")
-    .withIndex("by_target", (q: any) => q.eq("target", target))
+    .withIndex("by_target", (q) => q.eq("target", target))
     .first();
 
   if (!policy) {
@@ -17,7 +62,7 @@ export async function getPolicyOrThrow(ctx: any, target: ScreenTarget) {
 }
 
 export async function getDailyState(
-  ctx: any,
+  ctx: ScreenTimeReadCtx,
   target: ScreenTarget,
   localDate: string,
 ) {
@@ -30,7 +75,7 @@ export async function getDailyState(
 }
 
 export async function createOrPatchDailyState(
-  ctx: any,
+  ctx: MutationCtx,
   target: ScreenTarget,
   localDate: string,
   patch: { activeUsedSeconds?: number; extraGrantedMinutes?: number },
@@ -58,7 +103,7 @@ export async function createOrPatchDailyState(
   return await ctx.db.get(insertedId);
 }
 
-export async function buildAdapterState(ctx: any, target: ScreenTarget) {
+export async function buildAdapterState(ctx: ScreenTimeReadCtx, target: ScreenTarget) {
   const policy = await getPolicyOrThrow(ctx, target);
   const localDate = getLocalDateKey(Date.now(), policy.timezone || DEFAULT_TIMEZONE);
   const dailyState = await getDailyState(ctx, target, localDate);
@@ -75,6 +120,11 @@ export async function buildAdapterState(ctx: any, target: ScreenTarget) {
   const allowedSeconds =
     policy.baseDailyMinutes * 60 + (dailyState?.extraGrantedMinutes ?? 0) * 60;
   const activeUsedSeconds = dailyState?.activeUsedSeconds ?? 0;
+  const remainingSeconds = Math.max(0, allowedSeconds - activeUsedSeconds);
+  const purchaseTicket =
+    policy.isActive && activeTicket
+      ? await buildPurchaseTicketSnapshot(ctx, activeTicket, remainingSeconds)
+      : null;
 
   return {
     target,
@@ -87,21 +137,13 @@ export async function buildAdapterState(ctx: any, target: ScreenTarget) {
     baseDailyMinutes: policy.baseDailyMinutes,
     activeUsedSeconds,
     extraGrantedMinutes: dailyState?.extraGrantedMinutes ?? 0,
-    remainingSeconds: Math.max(0, allowedSeconds - activeUsedSeconds),
-    purchaseTicket: policy.isActive && activeTicket
-      ? {
-          id: activeTicket._id,
-          name: activeTicket.name,
-          costPoints: activeTicket.costPoints,
-          grantedMinutes: activeTicket.grantedMinutes ?? 0,
-          pointTypeId: activeTicket.pointTypeId,
-        }
-      : null,
+    remainingSeconds,
+    purchaseTicket,
   };
 }
 
 export async function purchaseExtension(
-  ctx: any,
+  ctx: MutationCtx,
   target: ScreenTarget,
   ticketId?: Id<"tickets">,
 ) {
@@ -124,17 +166,12 @@ export async function purchaseExtension(
     throw new Error("ticket_not_active");
   }
 
-  const [history, pointType] = await Promise.all([
-    ctx.db.query("pointEventHistory").collect(),
-    ctx.db.get(ticket.pointTypeId),
-  ]);
-
+  const pointType = await ctx.db.get(ticket.pointTypeId);
   if (!pointType) {
     throw new Error("point_type_not_found");
   }
 
-  const balances = buildBalanceMap(history);
-  const balance = balances.get(ticket.pointTypeId) ?? 0;
+  const balance = await getPointBalance(ctx, ticket.pointTypeId);
   if (balance < ticket.costPoints) {
     throw new Error("insufficient_points");
   }
@@ -145,6 +182,13 @@ export async function purchaseExtension(
   }
   const localDate = getLocalDateKey(Date.now(), policy.timezone || DEFAULT_TIMEZONE);
   const dailyState = await getDailyState(ctx, target, localDate);
+  const allowedSeconds =
+    policy.baseDailyMinutes * 60 + (dailyState?.extraGrantedMinutes ?? 0) * 60;
+  const activeUsedSeconds = dailyState?.activeUsedSeconds ?? 0;
+  const remainingSeconds = Math.max(0, allowedSeconds - activeUsedSeconds);
+  if (remainingSeconds > 0) {
+    throw new Error("daily_limit_not_reached");
+  }
   const occurredAt = Date.now();
 
   await ctx.db.insert("pointEventHistory", {
