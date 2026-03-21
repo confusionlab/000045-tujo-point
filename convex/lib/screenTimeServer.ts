@@ -88,7 +88,7 @@ export async function buildAdapterState(ctx: any, target: ScreenTarget) {
     activeUsedSeconds,
     extraGrantedMinutes: dailyState?.extraGrantedMinutes ?? 0,
     remainingSeconds: Math.max(0, allowedSeconds - activeUsedSeconds),
-    purchaseTicket: activeTicket
+    purchaseTicket: policy.isActive && activeTicket
       ? {
           id: activeTicket._id,
           name: activeTicket.name,
@@ -140,6 +140,9 @@ export async function purchaseExtension(
   }
 
   const policy = await getPolicyOrThrow(ctx, target);
+  if (!policy.isActive) {
+    throw new Error("screen_time_inactive");
+  }
   const localDate = getLocalDateKey(Date.now(), policy.timezone || DEFAULT_TIMEZONE);
   const dailyState = await getDailyState(ctx, target, localDate);
   const occurredAt = Date.now();

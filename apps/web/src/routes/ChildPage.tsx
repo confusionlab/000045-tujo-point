@@ -156,6 +156,8 @@ export function ChildPage() {
 
       {section === "points" ? (
         <div className="space-y-6">
+          <SectionHeading title="Points" />
+
           <div className="grid gap-4 md:grid-cols-2">
             {data.pointTypes.map((pointType) => (
               <Card
@@ -229,128 +231,137 @@ export function ChildPage() {
       ) : null}
 
       {section === "tickets" ? (
-        <div className="-mx-3 overflow-x-auto px-3 pb-5 pt-2">
-          <div className="mx-auto flex h-[calc(100dvh-11.5rem)] min-h-[34rem] w-max min-w-full items-stretch justify-center gap-4 py-1">
-            {data.ticketGroups.map((group) => (
-              <CategoryColumn
-                key={group.pointType._id}
-                pointTypeName={group.pointType.name}
-              >
-                {group.tickets.length > 0 ? (
-                  group.tickets.map((ticket) => {
-                    const pointsNeeded = Math.max(ticket.costPoints - group.pointType.balance, 0);
-                    const ticketLabel =
-                      ticket.ticketKind === "screen_time_extension" && ticket.screenTarget
-                        ? formatScreenTimeTicketName(
-                            ticket.grantedMinutes ?? 0,
-                            ticket.screenTarget,
-                          )
-                        : ticket.name;
-                    return (
-                      <TicketCard
-                        actionDisabled={pointsNeeded > 0}
-                        actionLabel={
-                          pointsNeeded > 0
-                            ? `Earn ${pointsNeeded} more point${pointsNeeded === 1 ? "" : "s"}`
-                            : "Use"
-                        }
-                        actionLoading={busyKey === ticket._id}
-                        key={ticket._id}
-                        onAction={
-                          pointsNeeded > 0
-                            ? undefined
-                            : () => handleTicketUse(ticket._id)
-                        }
-                        subtitle={formatTicketCostLabel(ticket.costPoints, group.pointType.name)}
-                        tintColor={ticket.tintColor}
-                        tintSeed={String(ticket._id)}
-                        title={ticketLabel}
-                      />
-                    );
-                  })
-                ) : (
-                  <EmptyState
-                    body="The parent can add more rewards here."
-                    shadow="soft"
-                    title="No active tickets"
-                  />
-                )}
-              </CategoryColumn>
-            ))}
+        <div className="space-y-4">
+          <SectionHeading title="Tickets" />
+
+          <div className="-mx-3 overflow-x-auto px-3 pb-5 pt-2">
+            <div className="mx-auto flex h-[calc(100dvh-11.5rem)] min-h-[34rem] w-max min-w-full items-stretch justify-center gap-4 py-1">
+              {data.ticketGroups.map((group) => (
+                <CategoryColumn
+                  key={group.pointType._id}
+                  pointTypeName={group.pointType.name}
+                >
+                  {group.tickets.length > 0 ? (
+                    group.tickets.map((ticket) => {
+                      const pointsNeeded = Math.max(ticket.costPoints - group.pointType.balance, 0);
+                      const ticketLabel =
+                        ticket.ticketKind === "screen_time_extension" && ticket.screenTarget
+                          ? formatScreenTimeTicketName(
+                              ticket.grantedMinutes ?? 0,
+                              ticket.screenTarget,
+                            )
+                          : ticket.name;
+                      return (
+                        <TicketCard
+                          actionDisabled={pointsNeeded > 0}
+                          actionLabel={
+                            pointsNeeded > 0
+                              ? `Earn ${pointsNeeded} more point${pointsNeeded === 1 ? "" : "s"}`
+                              : "Use"
+                          }
+                          actionLoading={busyKey === ticket._id}
+                          key={ticket._id}
+                          onAction={
+                            pointsNeeded > 0
+                              ? undefined
+                              : () => handleTicketUse(ticket._id)
+                          }
+                          subtitle={formatTicketCostLabel(ticket.costPoints, group.pointType.name)}
+                          tintColor={ticket.tintColor}
+                          tintSeed={String(ticket._id)}
+                          title={ticketLabel}
+                        />
+                      );
+                    })
+                  ) : (
+                    <EmptyState
+                      body="The parent can add more rewards here."
+                      shadow="soft"
+                      title="No active tickets"
+                    />
+                  )}
+                </CategoryColumn>
+              ))}
+            </div>
           </div>
         </div>
       ) : null}
 
       {section === "quests" ? (
-        <div className="-mx-3 overflow-x-auto px-3 pb-5 pt-2">
-          <div className="mx-auto flex h-[calc(100dvh-11.5rem)] min-h-[34rem] w-max min-w-full items-stretch justify-center gap-4 py-1">
-            {data.questGroups.map((group) => (
-              <CategoryColumn
-                key={group.pointType._id}
-                pointTypeName={group.pointType.name}
-              >
-                {group.quests.length > 0 ? (
-                  group.quests.map((quest) => {
-                    const questTintTheme = getItemTintTheme(quest.tintColor, String(quest._id));
+        <div className="space-y-4">
+          <SectionHeading title="Quests" />
 
-                    return (
-                      <Card
-                        as="article"
-                        className="item-tint-card"
-                        key={quest._id}
-                        padding="md"
-                        shadow="soft"
-                        style={questTintTheme.cardStyle}
-                        tone="paper"
-                      >
-                        <div className="flex flex-col gap-4">
-                          <div>
-                            <p className="font-display text-3xl text-[var(--ink)]">{quest.name}</p>
-                            <p
-                              className="text-sm font-black"
-                              style={{ color: questTintTheme.accent }}
-                            >
-                              +{quest.rewardPoints}
-                            </p>
-                          </div>
-                          <div className="flex items-center justify-between gap-3">
-                            <p className="text-sm font-semibold text-[var(--muted)]">
-                              {quest.hasPendingRequest ? "waiting for approval" : ""}
-                            </p>
-                            {quest.hasPendingRequest && quest.pendingRequestId ? (
-                              <Button
-                                color="danger"
-                                loading={busyKey === quest.pendingRequestId}
-                                onClick={() => handleQuestCancel(quest.pendingRequestId)}
-                                size="sm"
+          <div className="-mx-3 overflow-x-auto px-3 pb-5 pt-2">
+            <div className="mx-auto flex h-[calc(100dvh-11.5rem)] min-h-[34rem] w-max min-w-full items-stretch justify-center gap-4 py-1">
+              {data.questGroups.map((group) => (
+                <CategoryColumn
+                  key={group.pointType._id}
+                  pointTypeName={group.pointType.name}
+                >
+                  {group.quests.length > 0 ? (
+                    group.quests.map((quest) => {
+                      const questTintTheme = getItemTintTheme(quest.tintColor, String(quest._id));
+                      const pendingRequestId = quest.pendingRequestId;
+
+                      return (
+                        <Card
+                          as="article"
+                          className="item-tint-card"
+                          key={quest._id}
+                          padding="md"
+                          shadow="soft"
+                          style={questTintTheme.cardStyle}
+                          tone="paper"
+                        >
+                          <div className="flex flex-col gap-4">
+                            <div>
+                              <p className="font-display text-3xl text-[var(--ink)]">{quest.name}</p>
+                              <p
+                                className="text-sm font-black"
+                                style={{ color: questTintTheme.accent }}
                               >
-                                Cancel
-                              </Button>
-                            ) : (
-                              <Button
-                                color="paper"
-                                loading={busyKey === quest._id}
-                                onClick={() => handleQuestSubmit(quest._id)}
-                                size="sm"
-                                style={questTintTheme.buttonStyle}
-                              >
-                                Done
-                              </Button>
-                            )}
+                                +{quest.rewardPoints}
+                              </p>
+                            </div>
+                            <div className="flex items-center justify-between gap-3">
+                              <p className="text-sm font-semibold text-[var(--muted)]">
+                                {quest.hasPendingRequest ? "waiting for approval" : ""}
+                              </p>
+                              {quest.hasPendingRequest && pendingRequestId ? (
+                                <Button
+                                  color="danger"
+                                  loading={busyKey === pendingRequestId}
+                                  onClick={() => handleQuestCancel(pendingRequestId)}
+                                  size="sm"
+                                >
+                                  Cancel
+                                </Button>
+                              ) : (
+                                <Button
+                                  color="paper"
+                                  loading={busyKey === quest._id}
+                                  onClick={() => handleQuestSubmit(quest._id)}
+                                  size="sm"
+                                  style={questTintTheme.buttonStyle}
+                                >
+                                  Done
+                                </Button>
+                              )}
+                            </div>
                           </div>
-                        </div>
-                      </Card>
-                    );
-                  })
-                ) : (
-                  <EmptyState
-                    body="The parent can add new quests whenever you're ready."
-                    shadow="soft"
-                    title="No active quests"
-                  />
-                )}
-              </CategoryColumn>
-            ))}
+                        </Card>
+                      );
+                    })
+                  ) : (
+                    <EmptyState
+                      body="The parent can add new quests whenever you're ready."
+                      shadow="soft"
+                      title="No active quests"
+                    />
+                  )}
+                </CategoryColumn>
+              ))}
+            </div>
           </div>
         </div>
       ) : null}
@@ -358,9 +369,7 @@ export function ChildPage() {
       {section === "screenTime" ? (
         screenSummary.length > 0 ? (
           <div className="space-y-4">
-            <div className="text-center">
-              <h2 className="font-display text-4xl text-[var(--ink)]">Today&apos;s Screen Time</h2>
-            </div>
+            <SectionHeading title="Today&apos;s Screen Time" />
             <div className="grid gap-4 xl:grid-cols-2">
               {screenSummary.map((entry) => (
                 <Card
@@ -401,6 +410,16 @@ function formatScreenTimeProgress(
   const usedMinutes = Math.floor(activeUsedSeconds / 60);
   const totalMinutes = baseDailyMinutes + extraGrantedMinutes;
   return `${usedMinutes} / ${totalMinutes} min`;
+}
+
+function SectionHeading({ title }: { title: ReactNode }) {
+  return (
+    <div className="text-center">
+      <h2 className="font-display text-[4.9rem] leading-none text-[var(--ink)] sm:text-[5.6rem]">
+        {title}
+      </h2>
+    </div>
+  );
 }
 
 function CategoryColumn({

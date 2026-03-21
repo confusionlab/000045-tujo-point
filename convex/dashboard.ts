@@ -61,6 +61,7 @@ export const child = query({
     }
 
     const screenTime = policies
+      .filter((policy) => policy.isActive)
       .map((policy) => {
         const localDate = getLocalDateKey(now, policy.timezone);
         const dailyState = dailyStates.find(

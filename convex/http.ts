@@ -63,7 +63,8 @@ http.route({
       !body ||
       !isScreenTarget(body.target) ||
       typeof body.bucketKey !== "string" ||
-      typeof body.seconds !== "number"
+      typeof body.seconds !== "number" ||
+      (body.bucketStartedAt !== undefined && typeof body.bucketStartedAt !== "number")
     ) {
       return withCors(
         Response.json({ error: "invalid_payload" }, { status: 400 }),
@@ -74,6 +75,7 @@ http.route({
       target: body.target,
       bucketKey: body.bucketKey,
       seconds: body.seconds,
+      bucketStartedAt: body.bucketStartedAt,
     });
 
     return withCors(Response.json(state));

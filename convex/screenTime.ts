@@ -45,11 +45,18 @@ export const recordUsageInternal = internalMutation({
   args: {
     target: screenTargetValidator,
     bucketKey: v.string(),
+    bucketStartedAt: v.optional(v.number()),
     seconds: v.number(),
   },
   handler: async (ctx, args) => {
+    const reportedSeconds = Math.max(0, Math.floor(args.seconds));
+    if (reportedSeconds === 0) {
+      return await buildAdapterState(ctx, args.target);
+    }
+
     const policy = await getPolicyOrThrow(ctx, args.target);
-    const localDate = getLocalDateKey(Date.now(), policy.timezone || DEFAULT_TIMEZONE);
+    const usageTimestamp = args.bucketStartedAt ?? Date.now();
+    const localDate = getLocalDateKey(usageTimestamp, policy.timezone || DEFAULT_TIMEZONE);
 
     const existingBucket = await ctx.db
       .query("screenTimeUsageBuckets")
@@ -60,18 +67,33 @@ export const recordUsageInternal = internalMutation({
       )
       .first();
 
+    const currentState = await getDailyState(ctx, args.target, localDate);
+
     if (!existingBucket) {
       await ctx.db.insert("screenTimeUsageBuckets", {
         target: args.target,
         localDate,
         bucketKey: args.bucketKey,
-        seconds: args.seconds,
+        seconds: reportedSeconds,
         receivedAt: Date.now(),
       });
 
-      const currentState = await getDailyState(ctx, args.target, localDate);
       await createOrPatchDailyState(ctx, args.target, localDate, {
-        activeUsedSeconds: (currentState?.activeUsedSeconds ?? 0) + args.seconds,
+        activeUsedSeconds: (currentState?.activeUsedSeconds ?? 0) + reportedSeconds,
+      });
+      return await buildAdapterState(ctx, args.target);
+    }
+
+    const additionalSeconds = Math.max(0, reportedSeconds - existingBucket.seconds);
+    if (additionalSeconds > 0) {
+      await ctx.db.patch(existingBucket._id, {
+        seconds: reportedSeconds,
+        receivedAt: Date.now(),
+      });
+
+      await createOrPatchDailyState(ctx, args.target, localDate, {
+        activeUsedSeconds:
+          (currentState?.activeUsedSeconds ?? 0) + additionalSeconds,
       });
     }
 
