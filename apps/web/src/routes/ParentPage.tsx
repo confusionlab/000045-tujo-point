@@ -1,15 +1,27 @@
 import { useMutation, useQuery } from "convex/react";
 import {
+  useId,
   useEffect,
   useMemo,
   useRef,
   useState,
   type DragEvent as ReactDragEvent,
+  type ComponentPropsWithoutRef,
   type FormEvent,
   type ReactNode,
 } from "react";
 import { api } from "@convex/_generated/api";
 import type { Id } from "@convex/_generated/dataModel";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/shadcn/dialog";
+import { Input } from "@/components/shadcn/input";
+import { Label } from "@/components/shadcn/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/shadcn/select";
 import { Button, Card, EmptyState, FlashBanner, LoadingPanel, SectionTabs, ShellFrame } from "@/components/ui";
 import {
   formatActiveTime,
@@ -21,6 +33,7 @@ import {
   screenTargetLabel,
 } from "@/lib/formatters";
 import { getHistoryEventTheme } from "@/lib/itemTintThemes";
+import { cn } from "@/lib/utils";
 
 type ParentTab =
   | "requests"
@@ -34,6 +47,13 @@ type CreateModalTab = "pointTypes" | "quests" | "tickets";
 
 const ACTIVE_NOW_THRESHOLD_MS = 20_000;
 const ACTIVE_STATUS_REFRESH_MS = 1_000;
+const THEME_OPTIONS = [
+  { label: "Amber", value: "amber" },
+  { label: "Olive", value: "olive" },
+  { label: "Periwinkle", value: "periwinkle" },
+  { label: "Rose", value: "rose" },
+  { label: "Mocha", value: "mocha" },
+] as const;
 
 export function ParentPage() {
   const data = useQuery(api.dashboard.parent, {});
@@ -69,27 +89,6 @@ export function ParentPage() {
     };
   }, []);
 
-  useEffect(() => {
-    if (!isCreateModalOpen) {
-      return;
-    }
-
-    function handleEscape(event: KeyboardEvent) {
-      if (event.key === "Escape") {
-        setIsCreateModalOpen(false);
-      }
-    }
-
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    window.addEventListener("keydown", handleEscape);
-
-    return () => {
-      document.body.style.overflow = previousOverflow;
-      window.removeEventListener("keydown", handleEscape);
-    };
-  }, [isCreateModalOpen]);
-
   const pointTypes = data?.pointTypes;
   const pointTypeIds = useMemo(
     () => (pointTypes ?? []).map((item) => item._id),
@@ -117,8 +116,15 @@ export function ParentPage() {
     [ticketSort.orderedIds, tickets],
   );
 
-  const activePointTypes = orderedPointTypes.filter((item) => item.isActive);
-  const defaultPointTypeId = activePointTypes[0]?._id;
+  const pointTypeOptions = useMemo(
+    () =>
+      orderedPointTypes.map((pointType) => ({
+        label: pointType.name,
+        value: pointType._id,
+      })),
+    [orderedPointTypes],
+  );
+  const defaultPointTypeId = pointTypeOptions[0]?.value;
   const createModalTab = getCreateModalTab(tab);
 
   if (!data) {
@@ -394,24 +400,24 @@ export function ParentPage() {
                       );
                     }}
                   >
-                    <label className="admin-field md:col-span-2">
-                      <span>Name</span>
-                      <input defaultValue={pointType.name} name="name" required />
-                    </label>
-                    <label className="admin-field">
-                      <span>Theme</span>
-                      <select defaultValue={pointType.themeKey} name="themeKey">
-                        <option value="amber">Amber</option>
-                        <option value="olive">Olive</option>
-                        <option value="periwinkle">Periwinkle</option>
-                        <option value="rose">Rose</option>
-                        <option value="mocha">Mocha</option>
-                      </select>
-                    </label>
+                    <AdminInputField
+                      className="md:col-span-2"
+                      defaultValue={pointType.name}
+                      label="Name"
+                      name="name"
+                      required
+                    />
+                    <AdminSelectField
+                      defaultValue={pointType.themeKey}
+                      label="Theme"
+                      name="themeKey"
+                      options={THEME_OPTIONS}
+                    />
                     <div className="col-span-2 flex gap-3 md:col-span-3 md:justify-end">
                       <Button type="submit">Save</Button>
                       <Button
                         color="paper"
+                        type="button"
                         onClick={() =>
                           wrapAction(
                             () => archivePointType({ id: pointType._id }),
@@ -488,28 +494,32 @@ export function ParentPage() {
                       );
                     }}
                   >
-                    <label className="admin-field md:col-span-2">
-                      <span>Name</span>
-                      <input defaultValue={quest.name} name="name" required />
-                    </label>
-                    <label className="admin-field">
-                      <span>Point Type</span>
-                      <select defaultValue={quest.pointTypeId} name="pointTypeId">
-                        {orderedPointTypes.map((pointType) => (
-                          <option key={pointType._id} value={pointType._id}>
-                            {pointType.name}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                    <label className="admin-field">
-                      <span>Reward</span>
-                      <input defaultValue={quest.rewardPoints} min="1" name="rewardPoints" required type="number" />
-                    </label>
+                    <AdminInputField
+                      className="md:col-span-2"
+                      defaultValue={quest.name}
+                      label="Name"
+                      name="name"
+                      required
+                    />
+                    <AdminSelectField
+                      defaultValue={quest.pointTypeId}
+                      label="Point Type"
+                      name="pointTypeId"
+                      options={pointTypeOptions}
+                    />
+                    <AdminInputField
+                      defaultValue={quest.rewardPoints}
+                      label="Reward"
+                      min="1"
+                      name="rewardPoints"
+                      required
+                      type="number"
+                    />
                     <div className="col-span-2 flex gap-3 md:col-span-4 md:justify-end">
                       <Button type="submit">Save</Button>
                       <Button
                         color="paper"
+                        type="button"
                         onClick={() =>
                           wrapAction(() => archiveQuest({ id: quest._id }), "Quest archived.")
                         }
@@ -584,28 +594,32 @@ export function ParentPage() {
                       );
                     }}
                   >
-                    <label className="admin-field md:col-span-2">
-                      <span>Name</span>
-                      <input defaultValue={ticket.name} name="name" required />
-                    </label>
-                    <label className="admin-field">
-                      <span>Point Type</span>
-                      <select defaultValue={ticket.pointTypeId} name="pointTypeId">
-                        {orderedPointTypes.map((pointType) => (
-                          <option key={pointType._id} value={pointType._id}>
-                            {pointType.name}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                    <label className="admin-field">
-                      <span>Cost</span>
-                      <input defaultValue={ticket.costPoints} min="1" name="costPoints" required type="number" />
-                    </label>
+                    <AdminInputField
+                      className="md:col-span-2"
+                      defaultValue={ticket.name}
+                      label="Name"
+                      name="name"
+                      required
+                    />
+                    <AdminSelectField
+                      defaultValue={ticket.pointTypeId}
+                      label="Point Type"
+                      name="pointTypeId"
+                      options={pointTypeOptions}
+                    />
+                    <AdminInputField
+                      defaultValue={ticket.costPoints}
+                      label="Cost"
+                      min="1"
+                      name="costPoints"
+                      required
+                      type="number"
+                    />
                     <div className="col-span-2 flex gap-3 md:col-span-4 md:justify-end">
                       <Button type="submit">Save</Button>
                       <Button
                         color="paper"
+                        type="button"
                         onClick={() =>
                           wrapAction(
                             () => archiveTicket({ id: ticket._id }),
@@ -673,55 +687,52 @@ export function ParentPage() {
                     );
                   }}
                 >
-                  <label className="admin-field">
-                    <span>Display Name</span>
-                    <input defaultValue={policy.displayName} name="displayName" required />
-                  </label>
-                  <label className="admin-field">
-                    <span>Base Daily Minutes</span>
-                    <input defaultValue={policy.baseDailyMinutes} min="1" name="baseDailyMinutes" required type="number" />
-                  </label>
-                  <label className="admin-field">
-                    <span>Timezone</span>
-                    <input defaultValue={policy.timezone} name="timezone" required />
-                  </label>
-                  <label className="admin-field">
-                    <span>Active</span>
+                  <AdminInputField
+                    defaultValue={policy.displayName}
+                    label="Display Name"
+                    name="displayName"
+                    required
+                  />
+                  <AdminInputField
+                    defaultValue={policy.baseDailyMinutes}
+                    label="Base Daily Minutes"
+                    min="1"
+                    name="baseDailyMinutes"
+                    required
+                    type="number"
+                  />
+                  <AdminInputField
+                    defaultValue={policy.timezone}
+                    label="Timezone"
+                    name="timezone"
+                    required
+                  />
+                  <div className="space-y-2">
+                    <Label className="text-sm font-extrabold text-[var(--muted)]">Active</Label>
                     <input className="mt-4 size-5" defaultChecked={policy.isActive} name="isActive" type="checkbox" />
-                  </label>
-                  <label className="admin-field">
-                    <span>Extension Point Type</span>
-                    <select
-                      defaultValue={extensionTicket?.pointTypeId ?? defaultPointTypeId}
-                      name="extensionPointTypeId"
-                    >
-                      {orderedPointTypes.map((pointType) => (
-                        <option key={pointType._id} value={pointType._id}>
-                          {pointType.name}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                  <label className="admin-field">
-                    <span>Extension Cost</span>
-                    <input
-                      defaultValue={extensionTicket?.costPoints ?? 5}
-                      min="1"
-                      name="extensionCostPoints"
-                      required
-                      type="number"
-                    />
-                  </label>
-                  <label className="admin-field">
-                    <span>Grant Minutes</span>
-                    <input
-                      defaultValue={extensionTicket?.grantedMinutes ?? 15}
-                      min="1"
-                      name="extensionGrantedMinutes"
-                      required
-                      type="number"
-                    />
-                  </label>
+                  </div>
+                  <AdminSelectField
+                    defaultValue={extensionTicket?.pointTypeId ?? defaultPointTypeId}
+                    label="Extension Point Type"
+                    name="extensionPointTypeId"
+                    options={pointTypeOptions}
+                  />
+                  <AdminInputField
+                    defaultValue={extensionTicket?.costPoints ?? 5}
+                    label="Extension Cost"
+                    min="1"
+                    name="extensionCostPoints"
+                    required
+                    type="number"
+                  />
+                  <AdminInputField
+                    defaultValue={extensionTicket?.grantedMinutes ?? 15}
+                    label="Grant Minutes"
+                    min="1"
+                    name="extensionGrantedMinutes"
+                    required
+                    type="number"
+                  />
                   <Card className="px-4 py-4 text-sm text-[var(--muted)]" shadow="soft" tone="cream">
                     18m play / 2m rest stays fixed in v1.
                   </Card>
@@ -820,11 +831,11 @@ export function ParentPage() {
 
       {createModalTab && isCreateModalOpen ? (
         <CreateItemModal
-          activePointTypes={activePointTypes}
           createTab={createModalTab}
           defaultPointTypeId={defaultPointTypeId}
           onClose={() => setIsCreateModalOpen(false)}
           onPointTypeCreate={handlePointTypeCreate}
+          pointTypeOptions={pointTypeOptions}
           onQuestCreate={handleQuestCreate}
           onTicketCreate={handleTicketCreate}
         />
@@ -849,68 +860,54 @@ function AdminFormCard({
 }
 
 function CreateItemModal({
-  activePointTypes,
   createTab,
   defaultPointTypeId,
   onClose,
   onPointTypeCreate,
+  pointTypeOptions,
   onQuestCreate,
   onTicketCreate,
 }: {
-  activePointTypes: Array<{
-    _id: Id<"pointTypes">;
-    name: string;
-  }>;
   createTab: CreateModalTab;
   defaultPointTypeId: Id<"pointTypes"> | undefined;
   onClose: () => void;
   onPointTypeCreate: (event: FormEvent<HTMLFormElement>) => Promise<void>;
+  pointTypeOptions: FormSelectOption[];
   onQuestCreate: (event: FormEvent<HTMLFormElement>) => Promise<void>;
   onTicketCreate: (event: FormEvent<HTMLFormElement>) => Promise<void>;
 }) {
-  return (
-    <div
-      aria-modal="true"
-      className="fixed inset-0 z-50 flex items-start justify-center bg-[rgba(40,33,28,0.45)] px-4 pb-6 pt-20 backdrop-blur-[6px] sm:px-6 sm:pt-24"
-      role="dialog"
-      onClick={onClose}
-    >
-      <Card
-        className="relative w-full max-w-xl overflow-hidden border border-[rgba(61,64,91,0.12)] bg-[linear-gradient(180deg,rgba(255,252,244,0.98),rgba(250,244,232,0.98))] p-6 shadow-[0_28px_80px_rgba(61,64,91,0.22)] sm:p-7"
-        onClick={(event) => event.stopPropagation()}
-        tone="paper"
-      >
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-x-0 top-0 h-20 bg-[radial-gradient(circle_at_top,rgba(240,171,0,0.22),transparent_70%)]"
-        />
-        <div className="relative">
-          <div className="mb-5">
-            <div>
-              <h2 className="font-display text-3xl text-[var(--ink)]">
-                {getCreateModalTitle(createTab)}
-              </h2>
-            </div>
-          </div>
+  const canAssignPointType = pointTypeOptions.length > 0;
 
+  return (
+    <Dialog open onOpenChange={(isOpen) => {
+      if (!isOpen) {
+        onClose();
+      }
+    }}>
+      <DialogContent aria-describedby={undefined}>
+        <DialogHeader>
+          <DialogTitle>{getCreateModalTitle(createTab)}</DialogTitle>
+        </DialogHeader>
+
+        <div className="relative">
           {createTab === "pointTypes" ? (
             <form className="grid grid-cols-2 gap-4 md:grid-cols-3" onSubmit={onPointTypeCreate}>
-              <label className="admin-field md:col-span-2">
-                <span>Name</span>
-                <input autoFocus name="name" placeholder="Chores" required />
-              </label>
-              <label className="admin-field">
-                <span>Theme</span>
-                <select defaultValue="amber" name="themeKey">
-                  <option value="amber">Amber</option>
-                  <option value="olive">Olive</option>
-                  <option value="periwinkle">Periwinkle</option>
-                  <option value="rose">Rose</option>
-                  <option value="mocha">Mocha</option>
-                </select>
-              </label>
+              <AdminInputField
+                autoFocus
+                className="md:col-span-2"
+                label="Name"
+                name="name"
+                placeholder="Chores"
+                required
+              />
+              <AdminSelectField
+                defaultValue="amber"
+                label="Theme"
+                name="themeKey"
+                options={THEME_OPTIONS}
+              />
               <div className="col-span-2 flex gap-3 pt-2 md:col-span-3 md:justify-end">
-                <Button color="paper" onClick={onClose}>
+                <Button color="paper" onClick={onClose} type="button">
                   Cancel
                 </Button>
                 <Button type="submit">Create Point Type</Button>
@@ -920,63 +917,172 @@ function CreateItemModal({
 
           {createTab === "quests" ? (
             <form className="grid grid-cols-2 gap-4 md:grid-cols-4" onSubmit={onQuestCreate}>
-              <label className="admin-field md:col-span-2">
-                <span>Name</span>
-                <input autoFocus name="name" placeholder="Water the plants" required />
-              </label>
-              <label className="admin-field">
-                <span>Point Type</span>
-                <select defaultValue={defaultPointTypeId} name="pointTypeId">
-                  {activePointTypes.map((pointType) => (
-                    <option key={pointType._id} value={pointType._id}>
-                      {pointType.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label className="admin-field">
-                <span>Reward</span>
-                <input defaultValue="3" min="1" name="rewardPoints" required type="number" />
-              </label>
+              <AdminInputField
+                autoFocus
+                className="md:col-span-2"
+                label="Name"
+                name="name"
+                placeholder="Water the plants"
+                required
+              />
+              <AdminSelectField
+                defaultValue={defaultPointTypeId}
+                disabled={!canAssignPointType}
+                label="Point Type"
+                name="pointTypeId"
+                options={pointTypeOptions}
+                placeholder="Add a point type first"
+              />
+              <AdminInputField
+                defaultValue="3"
+                label="Reward"
+                min="1"
+                name="rewardPoints"
+                required
+                type="number"
+              />
+              {!canAssignPointType ? (
+                <p className="col-span-2 text-sm font-semibold text-[var(--muted)] md:col-span-4">
+                  Add a point type first, then you can create quests.
+                </p>
+              ) : null}
               <div className="col-span-2 flex gap-3 pt-2 md:col-span-4 md:justify-end">
-                <Button color="paper" onClick={onClose}>
+                <Button color="paper" onClick={onClose} type="button">
                   Cancel
                 </Button>
-                <Button type="submit">Create Quest</Button>
+                <Button disabled={!canAssignPointType} type="submit">
+                  Create Quest
+                </Button>
               </div>
             </form>
           ) : null}
 
           {createTab === "tickets" ? (
             <form className="grid grid-cols-2 gap-4 md:grid-cols-4" onSubmit={onTicketCreate}>
-              <label className="admin-field md:col-span-2">
-                <span>Name</span>
-                <input autoFocus name="name" placeholder="Pick the movie tonight" required />
-              </label>
-              <label className="admin-field">
-                <span>Point Type</span>
-                <select defaultValue={defaultPointTypeId} name="pointTypeId">
-                  {activePointTypes.map((pointType) => (
-                    <option key={pointType._id} value={pointType._id}>
-                      {pointType.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label className="admin-field">
-                <span>Cost</span>
-                <input defaultValue="5" min="1" name="costPoints" required type="number" />
-              </label>
+              <AdminInputField
+                autoFocus
+                className="md:col-span-2"
+                label="Name"
+                name="name"
+                placeholder="Pick the movie tonight"
+                required
+              />
+              <AdminSelectField
+                defaultValue={defaultPointTypeId}
+                disabled={!canAssignPointType}
+                label="Point Type"
+                name="pointTypeId"
+                options={pointTypeOptions}
+                placeholder="Add a point type first"
+              />
+              <AdminInputField
+                defaultValue="5"
+                label="Cost"
+                min="1"
+                name="costPoints"
+                required
+                type="number"
+              />
+              {!canAssignPointType ? (
+                <p className="col-span-2 text-sm font-semibold text-[var(--muted)] md:col-span-4">
+                  Add a point type first, then you can create tickets.
+                </p>
+              ) : null}
               <div className="col-span-2 flex gap-3 pt-2 md:col-span-4 md:justify-end">
-                <Button color="paper" onClick={onClose}>
+                <Button color="paper" onClick={onClose} type="button">
                   Cancel
                 </Button>
-                <Button type="submit">Create Ticket</Button>
+                <Button disabled={!canAssignPointType} type="submit">
+                  Create Ticket
+                </Button>
               </div>
             </form>
           ) : null}
         </div>
-      </Card>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+type FormSelectOption = {
+  label: string;
+  value: string;
+};
+
+function AdminInputField({
+  className,
+  label,
+  ...inputProps
+}: {
+  className?: string;
+  label: string;
+} & ComponentPropsWithoutRef<typeof Input>) {
+  const fieldId = useId();
+
+  return (
+    <div className={cn("space-y-2", className)}>
+      <Label htmlFor={fieldId}>{label}</Label>
+      <Input id={fieldId} {...inputProps} />
+    </div>
+  );
+}
+
+function AdminSelectField({
+  className,
+  defaultValue,
+  disabled,
+  label,
+  name,
+  options,
+  placeholder,
+}: {
+  className?: string;
+  defaultValue?: string;
+  disabled?: boolean;
+  label: string;
+  name: string;
+  options: readonly FormSelectOption[];
+  placeholder?: string;
+}) {
+  const fieldId = useId();
+  const optionSignature = options.map((option) => option.value).join("|");
+  const fallbackValue = defaultValue ?? options[0]?.value ?? "";
+  const hasOptions = options.length > 0;
+  const hiddenInputRef = useRef<HTMLInputElement>(null);
+  const selectRenderKey = `${name}:${fallbackValue}:${optionSignature}`;
+
+  return (
+    <div className={cn("space-y-2", className)}>
+      <Label htmlFor={fieldId}>{label}</Label>
+      <input
+        defaultValue={hasOptions ? fallbackValue : ""}
+        key={selectRenderKey}
+        name={name}
+        readOnly
+        ref={hiddenInputRef}
+        type="hidden"
+      />
+      <Select
+        defaultValue={hasOptions ? fallbackValue : undefined}
+        disabled={disabled || !hasOptions}
+        key={selectRenderKey}
+        onValueChange={(nextValue) => {
+          if (hiddenInputRef.current) {
+            hiddenInputRef.current.value = nextValue;
+          }
+        }}
+      >
+        <SelectTrigger id={fieldId}>
+          <SelectValue placeholder={placeholder ?? `Select ${label.toLowerCase()}`} />
+        </SelectTrigger>
+        <SelectContent>
+          {options.map((option) => (
+            <SelectItem key={option.value} value={option.value}>
+              {option.label}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
     </div>
   );
 }
