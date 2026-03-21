@@ -324,11 +324,13 @@ code {
 
 .peekaboo-cat {
   --peek-size: clamp(5.75rem, 13vw, 9rem);
+  --peek-height: calc(var(--peek-size) * 323 / 431);
   --peek-slide-distance: 2.35rem;
   --peek-tuck: 20px;
   position: fixed;
   z-index: 80;
   width: var(--peek-size);
+  height: var(--peek-height);
   padding: 0;
   border: 0;
   background: transparent;
@@ -339,18 +341,18 @@ code {
 }
 
 .peekaboo-cat[data-edge="left"] {
-  left: calc(var(--peek-tuck) * -1);
+  left: calc((var(--peek-height) / 2) - var(--peek-tuck));
   top: var(--peek-top);
 }
 
 .peekaboo-cat[data-edge="right"] {
-  right: calc(var(--peek-tuck) * -1);
+  right: calc((var(--peek-height) / 2) - var(--peek-tuck));
   top: var(--peek-top);
 }
 
 .peekaboo-cat[data-edge="top"] {
   left: var(--peek-left);
-  top: calc(var(--peek-tuck) * -1);
+  top: calc(var(--peek-height) - var(--peek-tuck));
 }
 
 .peekaboo-cat[data-edge="bottom"] {
