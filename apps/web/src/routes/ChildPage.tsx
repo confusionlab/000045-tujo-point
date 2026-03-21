@@ -142,33 +142,43 @@ export function ChildPage() {
                 themeKey={group.pointType.themeKey}
               >
                 {group.tickets.length > 0 ? (
-                  group.tickets.map((ticket) => (
-                    <article key={ticket._id} className="paper-panel rounded-[2rem] p-5">
-                      <div className="flex flex-col gap-4">
-                        <div>
-                          <p className="font-display text-3xl text-[var(--ink)]">{ticket.name}</p>
-                          <p className="text-sm font-semibold text-[var(--muted)]">
-                            Costs {ticket.costPoints} {group.pointType.name} points
-                          </p>
-                          {ticket.ticketKind === "screen_time_extension" && ticket.screenTarget ? (
-                            <p className="mt-2 text-sm text-[var(--muted)]">
-                              Adds {ticket.grantedMinutes ?? 0} minutes to{" "}
-                              {screenTargetLabel(ticket.screenTarget)} today.
+                  group.tickets.map((ticket) => {
+                    const pointsNeeded = Math.max(ticket.costPoints - group.pointType.balance, 0);
+
+                    return (
+                      <article key={ticket._id} className="paper-panel rounded-[2rem] p-5">
+                        <div className="flex flex-col gap-4">
+                          <div>
+                            <p className="font-display text-3xl text-[var(--ink)]">{ticket.name}</p>
+                            <p className="text-sm font-semibold text-[var(--muted)]">
+                              Costs {ticket.costPoints} {group.pointType.name} points
                             </p>
-                          ) : null}
+                            {ticket.ticketKind === "screen_time_extension" && ticket.screenTarget ? (
+                              <p className="mt-2 text-sm text-[var(--muted)]">
+                                Adds {ticket.grantedMinutes ?? 0} minutes to{" "}
+                                {screenTargetLabel(ticket.screenTarget)} today.
+                              </p>
+                            ) : null}
+                          </div>
+                          <div className="flex justify-end">
+                            {pointsNeeded > 0 ? (
+                              <Button color="paper" disabled size="sm">
+                                Earn {pointsNeeded} more point{pointsNeeded === 1 ? "" : "s"}
+                              </Button>
+                            ) : (
+                              <Button
+                                disabled={busyKey === ticket._id}
+                                onClick={() => handleTicketUse(ticket._id, ticket.name)}
+                                size="sm"
+                              >
+                                {busyKey === ticket._id ? "Using..." : "Use"}
+                              </Button>
+                            )}
+                          </div>
                         </div>
-                        <div className="flex justify-end">
-                          <Button
-                            disabled={busyKey === ticket._id}
-                            onClick={() => handleTicketUse(ticket._id, ticket.name)}
-                            size="sm"
-                          >
-                            {busyKey === ticket._id ? "Using..." : "Use"}
-                          </Button>
-                        </div>
-                      </div>
-                    </article>
-                  ))
+                      </article>
+                    );
+                  })
                 ) : (
                   <EmptyState
                     body="The parent can add more rewards here."
