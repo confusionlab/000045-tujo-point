@@ -1,10 +1,20 @@
 import { useMutation, useQuery } from "convex/react";
-import { useMemo, useState, type ReactNode } from "react";
+import { useMemo, useState, type CSSProperties, type ReactNode } from "react";
 import { api } from "@convex/_generated/api";
 import type { Id } from "@convex/_generated/dataModel";
 import { TicketCard } from "@/components/TicketCard";
 import { ThirtyDayBarChart } from "@/components/ThirtyDayBarChart";
-import { SectionTabs, ShellFrame, Button, Card, LoadingPanel, EmptyState } from "@/components/ui";
+import {
+  SectionTabs,
+  ShellFrame,
+  Button,
+  Card,
+  LoadingPanel,
+  EmptyState,
+  SectionPointsIcon,
+  SectionTicketsIcon,
+  SectionQuestsIcon,
+} from "@/components/ui";
 import {
   formatDelta,
   formatTitleCase,
@@ -16,6 +26,46 @@ import {
 import { getHistoryEventTheme, getItemTintTheme } from "@/lib/itemTintThemes";
 
 type ChildSection = "points" | "tickets" | "quests" | "screenTime";
+
+type SectionButtonStyle = CSSProperties & {
+  "--button-base": string;
+  "--button-border": string;
+  "--button-face": string;
+  "--button-highlight": string;
+  "--button-shadow-ambient": string;
+  "--button-spinner-track": string;
+  "--button-text": string;
+};
+
+const POINTS_SECTION_BUTTON_STYLE: SectionButtonStyle = {
+  "--button-base": "#866533",
+  "--button-border": "rgba(134, 101, 51, 0.18)",
+  "--button-face": "#e59c00",
+  "--button-highlight": "rgba(255, 255, 255, 0.22)",
+  "--button-shadow-ambient": "rgba(134, 101, 51, 0.18)",
+  "--button-spinner-track": "rgba(255, 250, 242, 0.24)",
+  "--button-text": "#fffdf9",
+};
+
+const TICKETS_SECTION_BUTTON_STYLE: SectionButtonStyle = {
+  "--button-base": "#866533",
+  "--button-border": "rgba(102, 122, 36, 0.2)",
+  "--button-face": "#b3c766",
+  "--button-highlight": "rgba(255, 255, 255, 0.2)",
+  "--button-shadow-ambient": "rgba(134, 101, 51, 0.16)",
+  "--button-spinner-track": "rgba(255, 250, 242, 0.24)",
+  "--button-text": "#fffdf9",
+};
+
+const QUESTS_SECTION_BUTTON_STYLE: SectionButtonStyle = {
+  "--button-base": "#866533",
+  "--button-border": "rgba(87, 103, 195, 0.2)",
+  "--button-face": "#a4adff",
+  "--button-highlight": "rgba(255, 255, 255, 0.22)",
+  "--button-shadow-ambient": "rgba(134, 101, 51, 0.16)",
+  "--button-spinner-track": "rgba(255, 250, 242, 0.24)",
+  "--button-text": "#fffdf9",
+};
 
 export function ChildPage() {
   const data = useQuery(api.dashboard.child, {});
@@ -85,9 +135,24 @@ export function ChildPage() {
     <ShellFrame>
       <SectionTabs
         items={[
-          { value: "quests", label: "Quests" },
-          { value: "points", label: "Points" },
-          { value: "tickets", label: "Tickets" },
+          {
+            value: "quests",
+            label: "Quests",
+            icon: <SectionQuestsIcon />,
+            style: QUESTS_SECTION_BUTTON_STYLE,
+          },
+          {
+            value: "points",
+            label: "Points",
+            icon: <SectionPointsIcon />,
+            style: POINTS_SECTION_BUTTON_STYLE,
+          },
+          {
+            value: "tickets",
+            label: "Tickets",
+            icon: <SectionTicketsIcon />,
+            style: TICKETS_SECTION_BUTTON_STYLE,
+          },
           { value: "screenTime", label: "Screen Time" },
         ]}
         onChange={setSection}
