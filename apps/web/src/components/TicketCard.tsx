@@ -1,5 +1,5 @@
 import { Button } from "@/components/ui";
-import { useItemTintTheme } from "@/lib/itemTintThemes";
+import { getItemTintTheme } from "@/lib/itemTintThemes";
 
 const TICKET_ART_PATH = "/Ticket.webp";
 
@@ -24,7 +24,7 @@ export function TicketCard({
   tintSeed,
   title,
 }: TicketCardProps) {
-  const theme = useItemTintTheme(tintColor, tintSeed);
+  const theme = getItemTintTheme(tintColor, tintSeed);
 
   return (
     <article className="relative isolate aspect-[529/285] w-full">

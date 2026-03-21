@@ -315,26 +315,10 @@ code {
 }
 
 html[data-platform="ios"][data-display-mode="standalone"] {
-  background-image: linear-gradient(rgba(255, 255, 255, 0.08), rgba(255, 255, 255, 0.08));
-  background-repeat: repeat;
+  background-image: none;
+  background-repeat: no-repeat;
   background-size: auto;
   background-blend-mode: normal;
-}
-
-html[data-platform="ios"][data-display-mode="standalone"] body {
-  isolation: isolate;
-}
-
-html[data-platform="ios"][data-display-mode="standalone"] body::before {
-  content: "";
-  position: fixed;
-  inset: 0;
-  background-image: var(--paper-texture);
-  background-repeat: repeat;
-  background-size: 220px 220px;
-  opacity: 0.14;
-  pointer-events: none;
-  z-index: -1;
 }
 
 html[data-platform="ios"][data-display-mode="standalone"] .ui-button__base,
@@ -345,101 +329,10 @@ html[data-platform="ios"][data-display-mode="standalone"] .ui-card--sand-dark,
 html[data-platform="ios"][data-display-mode="standalone"] .ui-card--cream,
 html[data-platform="ios"][data-display-mode="standalone"] .ui-card--soft,
 html[data-platform="ios"][data-display-mode="standalone"] .item-tint-card {
-  position: relative;
-  isolation: isolate;
-  overflow: hidden;
-}
-
-html[data-platform="ios"][data-display-mode="standalone"] .ui-button__base {
-  background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.16), transparent 40%);
-  background-repeat: no-repeat;
-  background-size: auto;
-  background-blend-mode: normal;
-}
-
-html[data-platform="ios"][data-display-mode="standalone"] .ui-button__surface {
-  background-image: linear-gradient(180deg, var(--button-highlight), transparent 52%);
-  background-repeat: no-repeat;
-  background-size: auto;
-  background-blend-mode: normal;
-}
-
-html[data-platform="ios"][data-display-mode="standalone"] .ui-card--panel,
-html[data-platform="ios"][data-display-mode="standalone"] .ui-card--paper,
-html[data-platform="ios"][data-display-mode="standalone"] .ui-card--sand-dark,
-html[data-platform="ios"][data-display-mode="standalone"] .ui-card--cream,
-html[data-platform="ios"][data-display-mode="standalone"] .ui-card--soft {
-  background-image: linear-gradient(rgba(255, 255, 255, 0.14), rgba(255, 255, 255, 0.14));
-  background-repeat: no-repeat;
-  background-size: auto;
-  background-blend-mode: normal;
-}
-
-html[data-platform="ios"][data-display-mode="standalone"] .item-tint-card {
   background-image: none;
   background-repeat: no-repeat;
   background-size: auto;
   background-blend-mode: normal;
-}
-
-html[data-platform="ios"][data-display-mode="standalone"] .ui-button__base::after,
-html[data-platform="ios"][data-display-mode="standalone"] .ui-button__surface::after,
-html[data-platform="ios"][data-display-mode="standalone"] .ui-card--panel::after,
-html[data-platform="ios"][data-display-mode="standalone"] .ui-card--paper::after,
-html[data-platform="ios"][data-display-mode="standalone"] .ui-card--sand-dark::after,
-html[data-platform="ios"][data-display-mode="standalone"] .ui-card--cream::after,
-html[data-platform="ios"][data-display-mode="standalone"] .ui-card--soft::after,
-html[data-platform="ios"][data-display-mode="standalone"] .item-tint-card::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  background-image: var(--paper-texture);
-  background-repeat: repeat;
-  background-size: 220px 220px;
-  mix-blend-mode: multiply;
-  pointer-events: none;
-}
-
-html[data-platform="ios"][data-display-mode="standalone"] .ui-button__base::after {
-  background-image: var(--button-base-texture-image, var(--paper-texture));
-  mix-blend-mode: var(--button-base-texture-mode, multiply);
-  opacity: 0.18;
-}
-
-html[data-platform="ios"][data-display-mode="standalone"] .ui-button__surface::after {
-  background-image: var(--button-face-texture-image, var(--paper-texture));
-  mix-blend-mode: var(--button-face-texture-mode, multiply);
-  opacity: 0.12;
-}
-
-html[data-platform="ios"][data-display-mode="standalone"] .ui-card--panel::after,
-html[data-platform="ios"][data-display-mode="standalone"] .ui-card--paper::after,
-html[data-platform="ios"][data-display-mode="standalone"] .ui-card--sand-dark::after,
-html[data-platform="ios"][data-display-mode="standalone"] .ui-card--cream::after,
-html[data-platform="ios"][data-display-mode="standalone"] .ui-card--soft::after {
-  opacity: 0.13;
-}
-
-html[data-platform="ios"][data-display-mode="standalone"] .item-tint-card::after {
-  background-image:
-    linear-gradient(var(--item-card-wash), var(--item-card-wash)),
-    var(--item-card-texture-image, var(--paper-texture));
-  background-repeat: no-repeat, repeat;
-  background-size: auto, 220px 220px;
-  mix-blend-mode: var(--item-card-texture-mode, multiply);
-  opacity: var(--item-card-texture-opacity, 0.11);
-}
-
-html[data-platform="ios"][data-display-mode="standalone"] .ui-button__surface > *,
-html[data-platform="ios"][data-display-mode="standalone"] .ui-card--panel > *,
-html[data-platform="ios"][data-display-mode="standalone"] .ui-card--paper > *,
-html[data-platform="ios"][data-display-mode="standalone"] .ui-card--sand-dark > *,
-html[data-platform="ios"][data-display-mode="standalone"] .ui-card--cream > *,
-html[data-platform="ios"][data-display-mode="standalone"] .ui-card--soft > *,
-html[data-platform="ios"][data-display-mode="standalone"] .item-tint-card > * {
-  position: relative;
-  z-index: 1;
 }
 
 .ui-card--soft-shadow {

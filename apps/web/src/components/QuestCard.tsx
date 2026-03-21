@@ -1,5 +1,5 @@
 import { Button, Card } from "@/components/ui";
-import { useItemTintTheme } from "@/lib/itemTintThemes";
+import { getItemTintTheme } from "@/lib/itemTintThemes";
 
 type QuestCardProps = {
   actionColor?: "paper" | "danger";
@@ -26,7 +26,7 @@ export function QuestCard({
   tintSeed,
   title,
 }: QuestCardProps) {
-  const theme = useItemTintTheme(tintColor, tintSeed);
+  const theme = getItemTintTheme(tintColor, tintSeed);
 
   return (
     <Card
