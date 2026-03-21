@@ -1,0 +1,59 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+ROOT_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
+
+APP_SUPPORT_DIR="$HOME/Library/Application Support/TutuScreenTime"
+BIN_DIR="$APP_SUPPORT_DIR/bin"
+LOG_DIR="$APP_SUPPORT_DIR/logs"
+INSTALLED_BIN="$BIN_DIR/tutu-screentime"
+
+LAUNCH_AGENTS_DIR="$HOME/Library/LaunchAgents"
+PLIST_PATH="$LAUNCH_AGENTS_DIR/com.tutu.screentime.agent.plist"
+LABEL="com.tutu.screentime.agent"
+
+mkdir -p "$BIN_DIR" "$LOG_DIR" "$LAUNCH_AGENTS_DIR"
+
+echo "Building release binary..."
+cd "$ROOT_DIR"
+swift build -c release --product tutu-screentime
+
+echo "Installing binary to $INSTALLED_BIN"
+cp "$ROOT_DIR/.build/release/tutu-screentime" "$INSTALLED_BIN"
+chmod +x "$INSTALLED_BIN"
+
+echo "Writing LaunchAgent plist..."
+cat >"$PLIST_PATH" <<PLIST
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>Label</key>
+    <string>$LABEL</string>
+    <key>ProgramArguments</key>
+    <array>
+        <string>$INSTALLED_BIN</string>
+    </array>
+    <key>RunAtLoad</key>
+    <true/>
+    <key>KeepAlive</key>
+    <true/>
+    <key>StandardOutPath</key>
+    <string>$LOG_DIR/stdout.log</string>
+    <key>StandardErrorPath</key>
+    <string>$LOG_DIR/stderr.log</string>
+</dict>
+</plist>
+PLIST
+
+echo "Reloading LaunchAgent..."
+launchctl bootout "gui/$UID/$LABEL" >/dev/null 2>&1 || true
+launchctl bootout "gui/$UID" "$PLIST_PATH" >/dev/null 2>&1 || true
+launchctl bootstrap "gui/$UID" "$PLIST_PATH"
+launchctl kickstart -k "gui/$UID/$LABEL"
+
+echo "Installed and started."
+echo "Logs:"
+echo "  $LOG_DIR/stdout.log"
+echo "  $LOG_DIR/stderr.log"

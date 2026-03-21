@@ -1,0 +1,42 @@
+{
+  "manifest_version": 3,
+  "name": "TuJo Point YouTube Adapter",
+  "version": "1.0.0",
+  "description": "Enforces TuJo Point YouTube breaks, daily limits, and extension-ticket purchases.",
+  "permissions": [],
+  "host_permissions": [
+    "https://*.convex.site/*",
+    "https://*.convex.cloud/*",
+    "http://localhost/*",
+    "http://127.0.0.1/*"
+  ],
+  "content_scripts": [
+    {
+      "matches": [
+        "https://www.youtube.com/*",
+        "https://m.youtube.com/*"
+      ],
+      "js": [
+        "config.js",
+        "contentScript.js"
+      ],
+      "run_at": "document_idle"
+    }
+  ],
+  "web_accessible_resources": [
+    {
+      "resources": [
+        "tujo.png",
+        "meow/1.mp3",
+        "meow/2.mp3",
+        "meow/3.mp3",
+        "meow/4.mp3",
+        "meow/5.mp3"
+      ],
+      "matches": [
+        "https://www.youtube.com/*",
+        "https://m.youtube.com/*"
+      ]
+    }
+  ]
+}

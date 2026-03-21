@@ -1,0 +1,14 @@
+.build/
+.swiftpm/
+Package.resolved
+
+# Xcode/macOS
+DerivedData/
+*.xcworkspace
+*.xcodeproj/xcuserdata/
+*.xcodeproj/project.xcworkspace/xcuserdata/
+*.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved
+.DS_Store
+
+# Logs/runtime artifacts
+*.log

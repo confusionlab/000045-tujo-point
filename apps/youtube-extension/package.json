@@ -1,0 +1,13 @@
+{
+  "name": "@tujo-point/youtube-extension",
+  "version": "1.0.0",
+  "description": "TuJo Point YouTube enforcement adapter",
+  "type": "module",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "test": "node --eval \"console.log('No automated tests for the Chrome extension yet.')\""
+  },
+  "keywords": ["youtube", "screen-time", "tujo-point"],
+  "license": "MIT",
+  "packageManager": "pnpm@10.17.0"
+}

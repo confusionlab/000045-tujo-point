@@ -1,5 +1,13 @@
 import { useMutation, useQuery } from "convex/react";
-import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type DragEvent as ReactDragEvent,
+  type FormEvent,
+  type ReactNode,
+} from "react";
 import { api } from "@convex/_generated/api";
 import type { Id } from "@convex/_generated/dataModel";
 import { Button, Card, EmptyState, FlashBanner, LoadingPanel, SectionTabs, ShellFrame } from "@/components/ui";
@@ -29,6 +37,7 @@ const ACTIVE_STATUS_REFRESH_MS = 1_000;
 export function ParentPage() {
   const data = useQuery(api.dashboard.parent, {});
   const savePointType = useMutation(api.pointTypes.upsert);
+  const reorderPointTypes = useMutation(api.pointTypes.reorder);
   const archivePointType = useMutation(api.pointTypes.archive);
   const saveQuest = useMutation(api.quests.upsert);
   const archiveQuest = useMutation(api.quests.archive);
@@ -41,6 +50,11 @@ export function ParentPage() {
   const [flash, setFlash] = useState<{ tone: "success" | "error"; message: string } | null>(null);
   const [newTicketKind, setNewTicketKind] = useState<"generic" | "screen_time_extension">("generic");
   const [activityNow, setActivityNow] = useState(() => Date.now());
+  const [pointTypeOrder, setPointTypeOrder] = useState<Array<Id<"pointTypes">>>([]);
+  const [draggingPointTypeId, setDraggingPointTypeId] = useState<Id<"pointTypes"> | null>(null);
+  const pointTypeOrderRef = useRef<Array<Id<"pointTypes">>>([]);
+  const pointTypeDragStartOrderRef = useRef<Array<Id<"pointTypes">>>([]);
+  const pointTypeDropCommittedRef = useRef(false);
 
   const historyGroups = useMemo(
     () => (data ? groupHistoryEntries(data.recentHistory) : []),
@@ -57,6 +71,38 @@ export function ParentPage() {
     };
   }, []);
 
+  type ParentPointType = NonNullable<typeof data>["pointTypes"][number];
+
+  const pointTypes = data?.pointTypes;
+  const serverPointTypeOrder = useMemo(
+    () => (pointTypes ?? []).map((item) => item._id),
+    [pointTypes],
+  );
+
+  const pointTypesById = useMemo(
+    () => new Map((pointTypes ?? []).map((item) => [item._id, item] as const)),
+    [pointTypes],
+  );
+
+  const orderedPointTypes = useMemo(() => {
+    const availablePointTypes = pointTypes ?? [];
+
+    if (pointTypeOrder.length !== availablePointTypes.length) {
+      return availablePointTypes;
+    }
+
+    const nextPointTypes = pointTypeOrder
+      .map((id) => pointTypesById.get(id))
+      .filter((item): item is ParentPointType => item !== undefined);
+
+    return nextPointTypes.length === availablePointTypes.length
+      ? nextPointTypes
+      : availablePointTypes;
+  }, [pointTypeOrder, pointTypes, pointTypesById]);
+
+  const activePointTypes = orderedPointTypes.filter((item) => item.isActive);
+  const defaultPointTypeId = activePointTypes[0]?._id;
+
   if (!data) {
     return (
       <ShellFrame>
@@ -64,9 +110,6 @@ export function ParentPage() {
       </ShellFrame>
     );
   }
-
-  const activePointTypes = data.pointTypes.filter((item) => item.isActive);
-  const defaultPointTypeId = activePointTypes[0]?._id;
 
   async function wrapAction(task: () => Promise<unknown>, message: string) {
     try {
@@ -90,7 +133,6 @@ export function ParentPage() {
         savePointType({
           name: readString(formData, "name"),
           themeKey: readTheme(formData),
-          sortOrder: readNumber(formData, "sortOrder"),
           isActive: true,
         }),
       "Point type created.",
@@ -151,16 +193,97 @@ export function ParentPage() {
     setNewTicketKind("generic");
   }
 
+  function handlePointTypeDragStart(
+    event: ReactDragEvent<HTMLDivElement>,
+    pointTypeId: Id<"pointTypes">,
+  ) {
+    event.dataTransfer.effectAllowed = "move";
+    event.dataTransfer.setData("text/plain", String(pointTypeId));
+
+    const startOrder =
+      pointTypeOrderRef.current.length > 0
+        ? [...pointTypeOrderRef.current]
+        : [...serverPointTypeOrder];
+
+    pointTypeDragStartOrderRef.current = startOrder;
+    pointTypeDropCommittedRef.current = false;
+    pointTypeOrderRef.current = startOrder;
+    setDraggingPointTypeId(pointTypeId);
+  }
+
+  function handlePointTypeDragOver(
+    event: ReactDragEvent<HTMLElement>,
+    targetId: Id<"pointTypes">,
+  ) {
+    event.preventDefault();
+
+    if (!draggingPointTypeId || draggingPointTypeId === targetId) {
+      return;
+    }
+
+    setPointTypeOrder((current) => {
+      const sourceOrder =
+        current.length > 0
+          ? current
+          : serverPointTypeOrder;
+      const nextOrder = moveItemBeforeTarget(
+        sourceOrder,
+        draggingPointTypeId,
+        targetId,
+      );
+
+      if (areIdListsEqual(sourceOrder, nextOrder)) {
+        pointTypeOrderRef.current = sourceOrder;
+        return sourceOrder;
+      }
+
+      pointTypeOrderRef.current = nextOrder;
+      return nextOrder;
+    });
+  }
+
+  function handlePointTypeDrop(event: ReactDragEvent<HTMLDivElement>) {
+    event.preventDefault();
+
+    const startOrder = pointTypeDragStartOrderRef.current;
+    const nextOrder =
+      pointTypeOrderRef.current.length > 0
+        ? [...pointTypeOrderRef.current]
+        : [...serverPointTypeOrder];
+
+    pointTypeDropCommittedRef.current = true;
+    pointTypeDragStartOrderRef.current = [];
+    setDraggingPointTypeId(null);
+
+    if (startOrder.length === 0 || areIdListsEqual(startOrder, nextOrder)) {
+      return;
+    }
+
+    void wrapAction(
+      () => reorderPointTypes({ ids: nextOrder }),
+      "Point types reordered.",
+    );
+  }
+
+  function handlePointTypeDragEnd() {
+    if (!pointTypeDropCommittedRef.current) {
+      const resetOrder =
+        pointTypeDragStartOrderRef.current.length > 0
+          ? pointTypeDragStartOrderRef.current
+          : serverPointTypeOrder;
+
+      setPointTypeOrder(resetOrder);
+      pointTypeOrderRef.current = resetOrder;
+    }
+
+    pointTypeDropCommittedRef.current = false;
+    pointTypeDragStartOrderRef.current = [];
+    setDraggingPointTypeId(null);
+  }
+
   return (
     <ShellFrame>
       {flash ? <FlashBanner message={flash.message} tone={flash.tone} /> : null}
-
-      <div className="mb-6 text-center">
-        <h2 className="font-display text-4xl text-[var(--ink)]">Family Control Desk</h2>
-        <p className="mt-2 text-sm text-[var(--muted)]">
-          Everything below is live. The child view updates as soon as you save.
-        </p>
-      </div>
 
       <SectionTabs
         items={[
@@ -235,7 +358,7 @@ export function ParentPage() {
       {tab === "pointTypes" ? (
         <div className="space-y-5">
           <AdminFormCard title="Add Point Type">
-            <form className="grid gap-4 md:grid-cols-4" onSubmit={handlePointTypeCreate}>
+            <form className="grid gap-4 md:grid-cols-3" onSubmit={handlePointTypeCreate}>
               <label className="admin-field md:col-span-2">
                 <span>Name</span>
                 <input name="name" placeholder="Chores" required />
@@ -250,78 +373,116 @@ export function ParentPage() {
                   <option value="mocha">Mocha</option>
                 </select>
               </label>
-              <label className="admin-field">
-                <span>Sort</span>
-                <input defaultValue="30" min="0" name="sortOrder" required type="number" />
-              </label>
-              <div className="md:col-span-4">
+              <div className="md:col-span-3">
+                <p className="mb-3 text-sm font-semibold text-[var(--muted)]">
+                  New point types land at the end. Drag the cards below to rearrange them.
+                </p>
                 <Button type="submit">Create Point Type</Button>
               </div>
             </form>
           </AdminFormCard>
 
-          {data.pointTypes.map((pointType) => (
-            <AdminFormCard
-              key={pointType._id}
-              title={`${pointType.name} · balance ${pointType.balance}`}
-            >
-              <form
-                className="grid gap-4 md:grid-cols-4"
-                onSubmit={(event) => {
-                  event.preventDefault();
-                  const formData = new FormData(event.currentTarget);
-                  void wrapAction(
-                    () =>
-                      savePointType({
-                        id: pointType._id,
-                        name: readString(formData, "name"),
-                        themeKey: readTheme(formData),
-                        sortOrder: readNumber(formData, "sortOrder"),
-                        isActive: formData.get("isActive") === "on",
-                      }),
-                    "Point type updated.",
-                  );
-                }}
+          <div
+            className="space-y-5"
+            onDragOver={(event) => {
+              if (draggingPointTypeId) {
+                event.preventDefault();
+              }
+            }}
+            onDrop={handlePointTypeDrop}
+          >
+            {orderedPointTypes.map((pointType) => (
+              <Card
+                as="section"
+                className={`p-5 transition duration-150 ${
+                  draggingPointTypeId === pointType._id
+                    ? "scale-[0.985] opacity-60"
+                    : "opacity-100"
+                }`}
+                key={pointType._id}
+                onDragOver={(event) => handlePointTypeDragOver(event, pointType._id)}
+                tone="paper"
               >
-                <label className="admin-field md:col-span-2">
-                  <span>Name</span>
-                  <input defaultValue={pointType.name} name="name" required />
-                </label>
-                <label className="admin-field">
-                  <span>Theme</span>
-                  <select defaultValue={pointType.themeKey} name="themeKey">
-                    <option value="amber">Amber</option>
-                    <option value="olive">Olive</option>
-                    <option value="periwinkle">Periwinkle</option>
-                    <option value="rose">Rose</option>
-                    <option value="mocha">Mocha</option>
-                  </select>
-                </label>
-                <label className="admin-field">
-                  <span>Sort</span>
-                  <input defaultValue={pointType.sortOrder} min="0" name="sortOrder" required type="number" />
-                </label>
-                <label className="admin-field md:col-span-2">
-                  <span>Active</span>
-                  <input className="mt-4 size-5" defaultChecked={pointType.isActive} name="isActive" type="checkbox" />
-                </label>
-                <div className="flex gap-3 md:col-span-2 md:justify-end">
-                  <Button type="submit">Save</Button>
-                  <Button
-                    color="paper"
-                    onClick={() =>
-                      wrapAction(
-                        () => archivePointType({ id: pointType._id }),
-                        "Point type archived.",
-                      )
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <h3 className="font-display text-3xl text-[var(--ink)]">
+                    {pointType.name} · balance {pointType.balance}
+                  </h3>
+                  <div
+                    className="inline-flex cursor-grab select-none items-center gap-2 rounded-full border border-[var(--line)] bg-white/80 px-3 py-1 text-[11px] font-black uppercase tracking-[0.24em] text-[var(--muted)] shadow-sm active:cursor-grabbing"
+                    draggable
+                    onDragEnd={handlePointTypeDragEnd}
+                    onDragStart={(event) =>
+                      handlePointTypeDragStart(event, pointType._id)
                     }
+                    title={`Drag to reorder ${pointType.name}`}
                   >
-                    Archive
-                  </Button>
+                    <span aria-hidden="true" className="font-mono text-sm tracking-normal">
+                      ::
+                    </span>
+                    Drag
+                  </div>
                 </div>
-              </form>
-            </AdminFormCard>
-          ))}
+
+                <div className="mt-4">
+                  <form
+                    className="grid gap-4 md:grid-cols-4"
+                    onSubmit={(event) => {
+                      event.preventDefault();
+                      const formData = new FormData(event.currentTarget);
+                      void wrapAction(
+                        () =>
+                          savePointType({
+                            id: pointType._id,
+                            name: readString(formData, "name"),
+                            themeKey: readTheme(formData),
+                            isActive: formData.get("isActive") === "on",
+                          }),
+                        "Point type updated.",
+                      );
+                    }}
+                  >
+                    <label className="admin-field md:col-span-2">
+                      <span>Name</span>
+                      <input defaultValue={pointType.name} name="name" required />
+                    </label>
+                    <label className="admin-field">
+                      <span>Theme</span>
+                      <select defaultValue={pointType.themeKey} name="themeKey">
+                        <option value="amber">Amber</option>
+                        <option value="olive">Olive</option>
+                        <option value="periwinkle">Periwinkle</option>
+                        <option value="rose">Rose</option>
+                        <option value="mocha">Mocha</option>
+                      </select>
+                    </label>
+                    <label className="admin-field md:col-span-1">
+                      <span>Active</span>
+                      <input
+                        className="mt-4 size-5"
+                        defaultChecked={pointType.isActive}
+                        name="isActive"
+                        type="checkbox"
+                      />
+                    </label>
+                    <div className="flex gap-3 md:col-span-4 md:justify-end">
+                      <Button type="submit">Save</Button>
+                      <Button
+                        color="paper"
+                        onClick={() =>
+                          wrapAction(
+                            () => archivePointType({ id: pointType._id }),
+                            "Point type archived.",
+                          )
+                        }
+                      >
+                        Archive
+                      </Button>
+                    </div>
+                  </form>
+                </div>
+              </Card>
+            ))}
+          </div>
         </div>
       ) : null}
 
@@ -734,6 +895,35 @@ function AdminFormCard({
       <div className="mt-4">{children}</div>
     </Card>
   );
+}
+
+function areIdListsEqual<T extends string>(left: T[], right: T[]) {
+  return (
+    left.length === right.length &&
+    left.every((value, index) => value === right[index])
+  );
+}
+
+function moveItemBeforeTarget<T extends string>(
+  items: T[],
+  movingItem: T,
+  targetItem: T,
+) {
+  const movingIndex = items.indexOf(movingItem);
+  const targetIndex = items.indexOf(targetItem);
+
+  if (
+    movingIndex === -1 ||
+    targetIndex === -1 ||
+    movingIndex === targetIndex
+  ) {
+    return items;
+  }
+
+  const nextItems = [...items];
+  nextItems.splice(movingIndex, 1);
+  nextItems.splice(targetIndex, 0, movingItem);
+  return nextItems;
 }
 
 function readString(formData: FormData, key: string) {
