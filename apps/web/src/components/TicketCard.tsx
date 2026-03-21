@@ -141,8 +141,8 @@ function getTicketTitleSizeClass(lines: string[]) {
   );
 
   if (lines.length >= 3 || longestLineLength >= 13) {
-    return "text-[clamp(2.3rem,5vw,3.95rem)]";
+    return "text-[clamp(1.38rem,3vw,2.37rem)]";
   }
 
-  return "text-[clamp(2.7rem,5.8vw,4.5rem)]";
+  return "text-[clamp(1.62rem,3.48vw,2.7rem)]";
 }

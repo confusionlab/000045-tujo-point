@@ -108,6 +108,44 @@ export function SectionQuestsIcon({ className }: { className?: string }) {
   );
 }
 
+export function SectionScreenTimeIcon({ className }: { className?: string }) {
+  return (
+    <svg
+      aria-hidden="true"
+      className={cn("h-[1.02em] w-[1.14em]", className)}
+      fill="none"
+      viewBox="0 0 62.8428 56.5306"
+      xmlns="http://www.w3.org/2000/svg"
+    >
+      <path
+        d="M9.20392 15.5006L5.20392 10.5006"
+        stroke="currentColor"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        strokeWidth="5"
+      />
+      <path
+        d="M31.2039 10.5006L29.2039 2.50059"
+        stroke="currentColor"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        strokeWidth="5"
+      />
+      <path
+        d="M49.2039 13.5318L54.2039 6.53184"
+        stroke="currentColor"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        strokeWidth="5"
+      />
+      <path
+        d="M31.4209 18.5628C48.7742 18.5628 62.8425 27.0619 62.8428 37.5462C62.8428 48.0306 48.7744 56.5306 31.4209 56.5306C14.0675 56.5305 0 48.0306 0 37.5462C0.000272988 27.062 14.0676 18.5628 31.4209 18.5628ZM31.4209 21.181C22.7443 21.1811 15.71 28.3616 15.71 37.219C15.71 46.0765 22.7442 53.257 31.4209 53.2571C40.0977 53.2571 47.1318 46.0766 47.1318 37.219C47.1318 28.3616 40.0976 21.181 31.4209 21.181Z"
+        fill="currentColor"
+      />
+    </svg>
+  );
+}
+
 export function ShellFrame({
   children,
 }: {

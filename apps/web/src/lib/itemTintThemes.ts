@@ -1,4 +1,5 @@
 import type { CSSProperties } from "react";
+import { createButtonThemeStyle } from "@/lib/buttonTheme";
 
 const ITEM_TINT_COLORS = [
   "#e07a5f",
@@ -14,10 +15,8 @@ type ItemTintThemeConfig = {
   border: string;
   face: string;
   wash: string;
-  buttonBase: string;
   buttonFace: string;
   buttonHighlight: string;
-  buttonShadow: string;
   buttonSpinnerTrack: string;
   buttonText: string;
 };
@@ -56,10 +55,8 @@ const ITEM_TINT_THEME_CONFIG: Record<ItemTintColor, ItemTintThemeConfig> = {
     border: "rgba(224, 122, 95, 0.28)",
     face: "#f4ddd6",
     wash: "rgba(255, 255, 255, 0.18)",
-    buttonBase: "#934b3a",
     buttonFace: "#b75f49",
     buttonHighlight: "rgba(255, 255, 255, 0.2)",
-    buttonShadow: "rgba(224, 122, 95, 0.18)",
     buttonSpinnerTrack: "rgba(255, 247, 242, 0.26)",
     buttonText: "#fff7f2",
   },
@@ -68,10 +65,8 @@ const ITEM_TINT_THEME_CONFIG: Record<ItemTintColor, ItemTintThemeConfig> = {
     border: "rgba(61, 64, 91, 0.24)",
     face: "#dee1eb",
     wash: "rgba(255, 255, 255, 0.16)",
-    buttonBase: "#2c2f44",
     buttonFace: "#4a4e6d",
     buttonHighlight: "rgba(255, 255, 255, 0.16)",
-    buttonShadow: "rgba(61, 64, 91, 0.16)",
     buttonSpinnerTrack: "rgba(249, 248, 255, 0.24)",
     buttonText: "#f9f8ff",
   },
@@ -80,10 +75,8 @@ const ITEM_TINT_THEME_CONFIG: Record<ItemTintColor, ItemTintThemeConfig> = {
     border: "rgba(129, 178, 154, 0.28)",
     face: "#dbe9e1",
     wash: "rgba(255, 255, 255, 0.18)",
-    buttonBase: "#496956",
     buttonFace: "#628a75",
     buttonHighlight: "rgba(255, 255, 255, 0.18)",
-    buttonShadow: "rgba(129, 178, 154, 0.18)",
     buttonSpinnerTrack: "rgba(247, 255, 249, 0.24)",
     buttonText: "#f7fff9",
   },
@@ -92,10 +85,8 @@ const ITEM_TINT_THEME_CONFIG: Record<ItemTintColor, ItemTintThemeConfig> = {
     border: "rgba(242, 204, 143, 0.32)",
     face: "#f5e7cc",
     wash: "rgba(255, 255, 255, 0.2)",
-    buttonBase: "#966b31",
     buttonFace: "#bb8b47",
     buttonHighlight: "rgba(255, 255, 255, 0.2)",
-    buttonShadow: "rgba(173, 131, 67, 0.16)",
     buttonSpinnerTrack: "rgba(255, 248, 239, 0.24)",
     buttonText: "#fff8ef",
   },
@@ -127,15 +118,13 @@ export function getItemTintTheme(
 
   return {
     accent: config.accent,
-    buttonStyle: {
-      "--button-base": config.buttonBase,
-      "--button-border": config.border,
-      "--button-face": config.buttonFace,
-      "--button-highlight": config.buttonHighlight,
-      "--button-shadow-ambient": config.buttonShadow,
-      "--button-spinner-track": config.buttonSpinnerTrack,
-      "--button-text": config.buttonText,
-    },
+    buttonStyle: createButtonThemeStyle({
+      border: config.border,
+      buttonText: config.buttonText,
+      face: config.buttonFace,
+      highlight: config.buttonHighlight,
+      spinnerTrack: config.buttonSpinnerTrack,
+    }) as ItemButtonStyle,
     cardStyle: {
       "--item-card-border": config.border,
       "--item-card-face": config.face,

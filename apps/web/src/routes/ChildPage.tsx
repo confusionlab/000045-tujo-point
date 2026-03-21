@@ -1,5 +1,5 @@
 import { useMutation, useQuery } from "convex/react";
-import { useMemo, useState, type CSSProperties, type ReactNode } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { api } from "@convex/_generated/api";
 import type { Id } from "@convex/_generated/dataModel";
 import { TicketCard } from "@/components/TicketCard";
@@ -14,6 +14,7 @@ import {
   SectionPointsIcon,
   SectionTicketsIcon,
   SectionQuestsIcon,
+  SectionScreenTimeIcon,
 } from "@/components/ui";
 import {
   formatDelta,
@@ -23,49 +24,38 @@ import {
   formatTicketCostLabel,
   screenTargetLabel,
 } from "@/lib/formatters";
+import { createButtonThemeStyle, type ButtonThemeStyle } from "@/lib/buttonTheme";
 import { getHistoryEventTheme, getItemTintTheme } from "@/lib/itemTintThemes";
 
 type ChildSection = "points" | "tickets" | "quests" | "screenTime";
 
-type SectionButtonStyle = CSSProperties & {
-  "--button-base": string;
-  "--button-border": string;
-  "--button-face": string;
-  "--button-highlight": string;
-  "--button-shadow-ambient": string;
-  "--button-spinner-track": string;
-  "--button-text": string;
-};
+const POINTS_SECTION_BUTTON_STYLE: ButtonThemeStyle = createButtonThemeStyle({
+  buttonText: "#fffdf9",
+  face: "#e59c00",
+  highlight: "rgba(255, 255, 255, 0.22)",
+  spinnerTrack: "rgba(255, 250, 242, 0.24)",
+});
 
-const POINTS_SECTION_BUTTON_STYLE: SectionButtonStyle = {
-  "--button-base": "#866533",
-  "--button-border": "rgba(134, 101, 51, 0.18)",
-  "--button-face": "#e59c00",
-  "--button-highlight": "rgba(255, 255, 255, 0.22)",
-  "--button-shadow-ambient": "rgba(134, 101, 51, 0.18)",
-  "--button-spinner-track": "rgba(255, 250, 242, 0.24)",
-  "--button-text": "#fffdf9",
-};
+const TICKETS_SECTION_BUTTON_STYLE: ButtonThemeStyle = createButtonThemeStyle({
+  buttonText: "#fffdf9",
+  face: "#b3c766",
+  highlight: "rgba(255, 255, 255, 0.2)",
+  spinnerTrack: "rgba(255, 250, 242, 0.24)",
+});
 
-const TICKETS_SECTION_BUTTON_STYLE: SectionButtonStyle = {
-  "--button-base": "#866533",
-  "--button-border": "rgba(102, 122, 36, 0.2)",
-  "--button-face": "#b3c766",
-  "--button-highlight": "rgba(255, 255, 255, 0.2)",
-  "--button-shadow-ambient": "rgba(134, 101, 51, 0.16)",
-  "--button-spinner-track": "rgba(255, 250, 242, 0.24)",
-  "--button-text": "#fffdf9",
-};
+const QUESTS_SECTION_BUTTON_STYLE: ButtonThemeStyle = createButtonThemeStyle({
+  buttonText: "#fffdf9",
+  face: "#d38be8",
+  highlight: "rgba(255, 255, 255, 0.22)",
+  spinnerTrack: "rgba(255, 250, 242, 0.24)",
+});
 
-const QUESTS_SECTION_BUTTON_STYLE: SectionButtonStyle = {
-  "--button-base": "#866533",
-  "--button-border": "rgba(87, 103, 195, 0.2)",
-  "--button-face": "#a4adff",
-  "--button-highlight": "rgba(255, 255, 255, 0.22)",
-  "--button-shadow-ambient": "rgba(134, 101, 51, 0.16)",
-  "--button-spinner-track": "rgba(255, 250, 242, 0.24)",
-  "--button-text": "#fffdf9",
-};
+const SCREEN_TIME_SECTION_BUTTON_STYLE: ButtonThemeStyle = createButtonThemeStyle({
+  buttonText: "#fffdf9",
+  face: "#9eaaff",
+  highlight: "rgba(255, 255, 255, 0.22)",
+  spinnerTrack: "rgba(255, 250, 242, 0.24)",
+});
 
 export function ChildPage() {
   const data = useQuery(api.dashboard.child, {});
@@ -153,7 +143,12 @@ export function ChildPage() {
             icon: <SectionTicketsIcon />,
             style: TICKETS_SECTION_BUTTON_STYLE,
           },
-          { value: "screenTime", label: "Screen Time" },
+          {
+            value: "screenTime",
+            label: "Screen Time",
+            icon: <SectionScreenTimeIcon />,
+            style: SCREEN_TIME_SECTION_BUTTON_STYLE,
+          },
         ]}
         onChange={setSection}
         value={section}
