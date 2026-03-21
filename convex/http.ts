@@ -1,4 +1,4 @@
-import { api, internal } from "./_generated/api";
+import { internal } from "./_generated/api";
 import { httpAction } from "./_generated/server";
 import { isScreenTarget } from "./constants";
 import { httpRouter } from "convex/server";
@@ -16,10 +16,6 @@ function noContent() {
   return withCors(new Response(null, { status: 204 }));
 }
 
-async function ensureSeeded(ctx: any) {
-  await ctx.runMutation(api.bootstrap.ensureSeedData, {});
-}
-
 http.route({
   path: "/adapter/state",
   method: "OPTIONS",
@@ -30,8 +26,6 @@ http.route({
   path: "/adapter/state",
   method: "GET",
   handler: httpAction(async (ctx, request) => {
-    await ensureSeeded(ctx);
-
     const url = new URL(request.url);
     const target = url.searchParams.get("target");
     if (!isScreenTarget(target)) {
@@ -57,7 +51,6 @@ http.route({
   path: "/adapter/report-usage",
   method: "POST",
   handler: httpAction(async (ctx, request) => {
-    await ensureSeeded(ctx);
     const body = await request.json();
     if (
       !body ||
@@ -92,7 +85,6 @@ http.route({
   path: "/adapter/purchase-extension",
   method: "POST",
   handler: httpAction(async (ctx, request) => {
-    await ensureSeeded(ctx);
     const body = await request.json();
     if (!body || !isScreenTarget(body.target)) {
       return withCors(

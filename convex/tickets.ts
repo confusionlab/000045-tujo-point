@@ -129,7 +129,7 @@ export const remove = mutation({
   handler: async (ctx, args) => {
     const ticket = await ctx.db.get(args.id);
     if (!ticket) {
-      throw new Error("ticket_not_found");
+      return { ok: true };
     }
 
     await ctx.db.delete(ticket._id);

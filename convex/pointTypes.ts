@@ -99,7 +99,7 @@ export const remove = mutation({
   handler: async (ctx, args) => {
     const pointType = await ctx.db.get(args.id);
     if (!pointType) {
-      throw new Error("point_type_not_found");
+      return { ok: true };
     }
 
     const questIds: Id<"quests">[] = [];

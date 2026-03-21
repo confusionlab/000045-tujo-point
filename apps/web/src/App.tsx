@@ -1,8 +1,6 @@
-import { useMutation } from "convex/react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect } from "react";
 import { Navigate, Route, Routes, useLocation } from "react-router-dom";
-import { api } from "@convex/_generated/api";
-import { Card, FlashBanner, MascotMark } from "@/components/ui";
+import { Card, MascotMark } from "@/components/ui";
 import { syncRouteManifest } from "@/lib/pwa";
 import { AdminPage } from "@/routes/AdminPage";
 import { ChildPage } from "@/routes/ChildPage";
@@ -13,51 +11,28 @@ export default function App({ convexEnabled }: { convexEnabled: boolean }) {
     return <SetupScreen />;
   }
 
-  return <BootstrappedRoutes />;
+  return <AppRoutes />;
 }
 
-function BootstrappedRoutes() {
-  const ensureSeedData = useMutation(api.bootstrap.ensureSeedData);
-  const attempted = useRef(false);
-  const [seedError, setSeedError] = useState<string | null>(null);
+function AppRoutes() {
   const location = useLocation();
-
-  useEffect(() => {
-    if (attempted.current) {
-      return;
-    }
-
-    attempted.current = true;
-    void ensureSeedData({})
-      .then(() => setSeedError(null))
-      .catch((error) => {
-        setSeedError(error instanceof Error ? error.message : "Seed failed");
-      });
-  }, [ensureSeedData]);
 
   useEffect(() => {
     syncRouteManifest(location.pathname);
   }, [location.pathname]);
 
   return (
-    <>
-      {seedError ? (
-        <div className="mx-auto max-w-7xl px-4 pt-4 sm:px-6 lg:px-8">
-          <FlashBanner message={seedError} tone="error" />
-        </div>
-      ) : null}
-      <Routes>
-        <Route element={<Navigate replace to="/tutu" />} path="/" />
-        <Route element={<ChildPage />} path="/tutu" />
-        <Route element={<ParentPage view="home" />} path="/parent" />
-        <Route element={<Navigate replace to="/parent/quests" />} path="/parent/settings" />
-        <Route element={<ParentPage view="pointTypes" />} path="/parent/points" />
-        <Route element={<ParentPage view="quests" />} path="/parent/quests" />
-        <Route element={<ParentPage view="tickets" />} path="/parent/tickets" />
-        <Route element={<ParentPage view="screen" />} path="/parent/screen" />
-        <Route element={<AdminPage />} path="/admin" />
-      </Routes>
-    </>
+    <Routes>
+      <Route element={<Navigate replace to="/tutu" />} path="/" />
+      <Route element={<ChildPage />} path="/tutu" />
+      <Route element={<ParentPage view="home" />} path="/parent" />
+      <Route element={<Navigate replace to="/parent/quests" />} path="/parent/settings" />
+      <Route element={<ParentPage view="pointTypes" />} path="/parent/points" />
+      <Route element={<ParentPage view="quests" />} path="/parent/quests" />
+      <Route element={<ParentPage view="tickets" />} path="/parent/tickets" />
+      <Route element={<ParentPage view="screen" />} path="/parent/screen" />
+      <Route element={<AdminPage />} path="/admin" />
+    </Routes>
   );
 }
 

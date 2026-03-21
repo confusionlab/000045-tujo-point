@@ -105,7 +105,7 @@ export const remove = mutation({
   handler: async (ctx, args) => {
     const quest = await ctx.db.get(args.id);
     if (!quest) {
-      throw new Error("quest_not_found");
+      return { ok: true };
     }
 
     await rejectPendingQuestRequests(ctx, quest._id);

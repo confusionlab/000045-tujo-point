@@ -8,7 +8,6 @@
  * @module
  */
 
-import type * as bootstrap from "../bootstrap.js";
 import type * as constants from "../constants.js";
 import type * as dashboard from "../dashboard.js";
 import type * as http from "../http.js";
@@ -32,7 +31,6 @@ import type {
 } from "convex/server";
 
 declare const fullApi: ApiFromModules<{
-  bootstrap: typeof bootstrap;
   constants: typeof constants;
   dashboard: typeof dashboard;
   http: typeof http;
