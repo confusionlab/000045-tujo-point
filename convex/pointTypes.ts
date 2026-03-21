@@ -1,6 +1,8 @@
 import { v } from "convex/values";
+import type { Id } from "./_generated/dataModel";
 import { mutation } from "./_generated/server";
 import { themeKeys, themeKeyValidator, type ThemeKey } from "./constants";
+import { rejectPendingQuestRequests } from "./lib/deleteHelpers";
 import { slugify } from "./lib/format";
 import { sortByOrder } from "./lib/state";
 
@@ -90,12 +92,40 @@ export const reorder = mutation({
   },
 });
 
-export const archive = mutation({
+export const remove = mutation({
   args: {
     id: v.id("pointTypes"),
   },
   handler: async (ctx, args) => {
-    await ctx.db.patch(args.id, { isActive: false });
+    const pointType = await ctx.db.get(args.id);
+    if (!pointType) {
+      throw new Error("point_type_not_found");
+    }
+
+    const questIds: Id<"quests">[] = [];
+    for await (const quest of ctx.db
+      .query("quests")
+      .withIndex("by_pointTypeId", (q) => q.eq("pointTypeId", pointType._id))) {
+      questIds.push(quest._id);
+    }
+
+    for (const questId of questIds) {
+      await rejectPendingQuestRequests(ctx, questId);
+      await ctx.db.delete(questId);
+    }
+
+    const ticketIds: Id<"tickets">[] = [];
+    for await (const ticket of ctx.db
+      .query("tickets")
+      .withIndex("by_pointTypeId", (q) => q.eq("pointTypeId", pointType._id))) {
+      ticketIds.push(ticket._id);
+    }
+
+    for (const ticketId of ticketIds) {
+      await ctx.db.delete(ticketId);
+    }
+
+    await ctx.db.delete(pointType._id);
     return { ok: true };
   },
 });

@@ -67,6 +67,16 @@ type EditingItem =
   | { tab: "quests"; id: Id<"quests"> }
   | { tab: "tickets"; id: Id<"tickets"> }
   | { tab: "screen"; id: Id<"screenTimePolicies"> };
+type DeleteDialogState =
+  | {
+      kind: "pointType";
+      id: Id<"pointTypes">;
+      label: string;
+      questCount: number;
+      ticketCount: number;
+    }
+  | { kind: "quest"; id: Id<"quests">; label: string }
+  | { kind: "ticket"; id: Id<"tickets">; label: string };
 type ScreenTimeTarget = "youtube" | "geometry_dash";
 type ParentScreenTimePolicy = {
   _id: Id<"screenTimePolicies">;
@@ -98,13 +108,13 @@ export function ParentPage({ view }: { view: ParentView }) {
   const navigate = useNavigate();
   const savePointType = useMutation(api.pointTypes.upsert);
   const reorderPointTypes = useMutation(api.pointTypes.reorder);
-  const archivePointType = useMutation(api.pointTypes.archive);
+  const removePointType = useMutation(api.pointTypes.remove);
   const saveQuest = useMutation(api.quests.upsert);
   const reorderQuestTypes = useMutation(api.quests.reorder);
-  const archiveQuest = useMutation(api.quests.archive);
+  const removeQuest = useMutation(api.quests.remove);
   const saveTicket = useMutation(api.tickets.upsert);
   const reorderTickets = useMutation(api.tickets.reorder);
-  const archiveTicket = useMutation(api.tickets.archive);
+  const removeTicket = useMutation(api.tickets.remove);
   const approveRequest = useMutation(api.requests.approve);
   const rejectRequest = useMutation(api.requests.reject);
   const updatePolicy = useMutation(api.screenTime.updatePolicy);
@@ -117,6 +127,7 @@ export function ParentPage({ view }: { view: ParentView }) {
     displayName: string;
     target: ScreenTimeTarget;
   } | null>(null);
+  const [deleteDialog, setDeleteDialog] = useState<DeleteDialogState | null>(null);
 
   useEffect(() => {
     const intervalId = window.setInterval(() => {
@@ -237,6 +248,40 @@ export function ParentPage({ view }: { view: ParentView }) {
     setIsCreateModalOpen(false);
     setEditingItem(null);
     setManualGrantDialog(null);
+    setDeleteDialog(null);
+  }
+
+  async function handleDeleteConfirm() {
+    if (!deleteDialog) {
+      return;
+    }
+
+    let didSucceed = false;
+
+    switch (deleteDialog.kind) {
+      case "pointType":
+        didSucceed = await wrapAction(
+          () => removePointType({ id: deleteDialog.id }),
+          "Point type permanently deleted.",
+        );
+        break;
+      case "quest":
+        didSucceed = await wrapAction(
+          () => removeQuest({ id: deleteDialog.id }),
+          "Quest permanently deleted.",
+        );
+        break;
+      case "ticket":
+        didSucceed = await wrapAction(
+          () => removeTicket({ id: deleteDialog.id }),
+          "Ticket permanently deleted.",
+        );
+        break;
+    }
+
+    if (didSucceed) {
+      setDeleteDialog(null);
+    }
   }
 
   function openCreateModal() {
@@ -523,11 +568,22 @@ export function ParentPage({ view }: { view: ParentView }) {
                         </p>
                         <AdminCardMenu
                           label={pointType.name}
-                          onArchive={() =>
-                            wrapAction(
-                              () => archivePointType({ id: pointType._id }),
-                              "Point type deleted.",
-                            )
+                          onDelete={() =>
+                            setDeleteDialog({
+                              kind: "pointType",
+                              id: pointType._id,
+                              label: pointType.name,
+                              questCount: orderedQuests.filter(
+                                (quest) => quest.pointTypeId === pointType._id,
+                              ).length,
+                              ticketCount:
+                                orderedTickets.filter(
+                                  (ticket) => ticket.pointTypeId === pointType._id,
+                                ).length +
+                                data.screenTimePolicies.filter(
+                                  (policy) => policy.extensionTicket?.pointTypeId === pointType._id,
+                                ).length,
+                            })
                           }
                           onEdit={() => openEditModal({ tab: "pointTypes", id: pointType._id })}
                         />
@@ -575,8 +631,12 @@ export function ParentPage({ view }: { view: ParentView }) {
                         </p>
                         <AdminCardMenu
                           label={quest.name}
-                          onArchive={() =>
-                            wrapAction(() => archiveQuest({ id: quest._id }), "Quest deleted.")
+                          onDelete={() =>
+                            setDeleteDialog({
+                              kind: "quest",
+                              id: quest._id,
+                              label: quest.name,
+                            })
                           }
                           onEdit={() => openEditModal({ tab: "quests", id: quest._id })}
                         />
@@ -631,11 +691,12 @@ export function ParentPage({ view }: { view: ParentView }) {
                         </p>
                         <AdminCardMenu
                           label={ticket.name}
-                          onArchive={() =>
-                            wrapAction(
-                              () => archiveTicket({ id: ticket._id }),
-                              "Ticket deleted.",
-                            )
+                          onDelete={() =>
+                            setDeleteDialog({
+                              kind: "ticket",
+                              id: ticket._id,
+                              label: ticket.name,
+                            })
                           }
                           onEdit={() => openEditModal({ tab: "tickets", id: ticket._id })}
                         />
@@ -734,13 +795,18 @@ export function ParentPage({ view }: { view: ParentView }) {
                   />
                   <AdminSummaryField
                     label="Extension Ticket"
-                    value={`${extensionTicket?.costPoints ?? 5} pts / +${extensionTicket?.grantedMinutes ?? 15} min`}
+                    value={
+                      extensionTicket
+                        ? `${extensionTicket.costPoints} pts / +${extensionTicket.grantedMinutes ?? 15} min`
+                        : "Not set"
+                    }
                   />
                 </div>
 
                 <div className="flex flex-wrap gap-3">
                   <Button
                     color="paper"
+                    disabled={!extensionTicket}
                     onClick={() =>
                       setManualGrantDialog({
                         displayName: policy.displayName,
@@ -752,6 +818,11 @@ export function ParentPage({ view }: { view: ParentView }) {
                     Add {MANUAL_SCREEN_TIME_MINUTES} Min
                   </Button>
                 </div>
+                {!extensionTicket ? (
+                  <p className="text-sm font-semibold text-[var(--muted)]">
+                    Open Edit and save the screen time settings to recreate its extension ticket.
+                  </p>
+                ) : null}
               </Card>
             );
           })}
@@ -847,6 +918,14 @@ export function ParentPage({ view }: { view: ParentView }) {
                 manualGrantDialog.displayName,
               )
             }
+          />
+        ) : null}
+
+        {deleteDialog ? (
+          <DeleteItemDialog
+            item={deleteDialog}
+            onClose={() => setDeleteDialog(null)}
+            onConfirm={handleDeleteConfirm}
           />
         ) : null}
       </div>
@@ -956,11 +1035,11 @@ function SortableAdminCard({
 function AdminCardMenu({
   label,
   onEdit,
-  onArchive,
+  onDelete,
 }: {
   label: string;
   onEdit: () => void;
-  onArchive?: () => void;
+  onDelete?: () => void;
 }) {
   function stopMenuEvent(
     event: ReactMouseEvent<HTMLButtonElement> | ReactPointerEvent<HTMLButtonElement>,
@@ -990,12 +1069,12 @@ function AdminCardMenu({
         >
           Edit
         </DropdownMenuItem>
-        {onArchive ? (
+        {onDelete ? (
           <DropdownMenuItem
             className="text-rose-600 focus:bg-rose-50 focus:text-rose-700"
             onSelect={(event) => {
               event.preventDefault();
-              onArchive();
+              onDelete();
             }}
           >
             Delete
@@ -1358,6 +1437,58 @@ function ManualScreenTimeGrantModal({
   );
 }
 
+function DeleteItemDialog({
+  item,
+  onClose,
+  onConfirm,
+}: {
+  item: DeleteDialogState;
+  onClose: () => void;
+  onConfirm: () => Promise<void>;
+}) {
+  const title =
+    item.kind === "pointType"
+      ? `Delete ${item.label}?`
+      : `Delete "${item.label}"?`;
+  const description =
+    item.kind === "pointType"
+      ? `This permanently deletes the point type plus ${formatDeleteCount(item.questCount, "quest")} and ${formatDeleteCount(item.ticketCount, "ticket")} tied to it. Past history stays visible, but these items cannot be restored.`
+      : "This permanently deletes the item. Past history stays visible, but this action cannot be undone.";
+
+  return (
+    <Dialog open onOpenChange={(isOpen) => {
+      if (!isOpen) {
+        onClose();
+      }
+    }}>
+      <DialogContent aria-describedby={undefined} className="max-w-md">
+        <DialogHeader className="mb-4">
+          <DialogTitle>{title}</DialogTitle>
+        </DialogHeader>
+        <div className="space-y-5">
+          <p className="text-sm font-semibold leading-6 text-[var(--muted)]">
+            {description}
+          </p>
+          <div className="flex gap-3 md:justify-end">
+            <Button color="paper" onClick={onClose} type="button">
+              Cancel
+            </Button>
+            <Button
+              color="danger"
+              onClick={() => {
+                void onConfirm();
+              }}
+              type="button"
+            >
+              Delete Forever
+            </Button>
+          </div>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 type FormSelectOption = {
   label: string;
   value: string;
@@ -1689,6 +1820,10 @@ function getCreateModalLabel(tab: CreateModalTab) {
   }
 
   return "Add ticket";
+}
+
+function formatDeleteCount(count: number, noun: string) {
+  return `${count} ${noun}${count === 1 ? "" : "s"}`;
 }
 
 function isScreenTimeActiveNow(

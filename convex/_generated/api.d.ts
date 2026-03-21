@@ -13,6 +13,7 @@ import type * as constants from "../constants.js";
 import type * as dashboard from "../dashboard.js";
 import type * as http from "../http.js";
 import type * as lib_date from "../lib/date.js";
+import type * as lib_deleteHelpers from "../lib/deleteHelpers.js";
 import type * as lib_format from "../lib/format.js";
 import type * as lib_screenTimeServer from "../lib/screenTimeServer.js";
 import type * as lib_state from "../lib/state.js";
@@ -36,6 +37,7 @@ declare const fullApi: ApiFromModules<{
   dashboard: typeof dashboard;
   http: typeof http;
   "lib/date": typeof lib_date;
+  "lib/deleteHelpers": typeof lib_deleteHelpers;
   "lib/format": typeof lib_format;
   "lib/screenTimeServer": typeof lib_screenTimeServer;
   "lib/state": typeof lib_state;

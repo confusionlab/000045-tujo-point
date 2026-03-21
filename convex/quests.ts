@@ -1,6 +1,7 @@
 import { v } from "convex/values";
 import type { Id } from "./_generated/dataModel";
 import { mutation } from "./_generated/server";
+import { rejectPendingQuestRequests } from "./lib/deleteHelpers";
 import { sortByOrder } from "./lib/state";
 import { pickRandomTintColor } from "./lib/tintColors";
 
@@ -97,12 +98,18 @@ export const reorder = mutation({
   },
 });
 
-export const archive = mutation({
+export const remove = mutation({
   args: {
     id: v.id("quests"),
   },
   handler: async (ctx, args) => {
-    await ctx.db.patch(args.id, { isActive: false });
+    const quest = await ctx.db.get(args.id);
+    if (!quest) {
+      throw new Error("quest_not_found");
+    }
+
+    await rejectPendingQuestRequests(ctx, quest._id);
+    await ctx.db.delete(quest._id);
     return { ok: true };
   },
 });

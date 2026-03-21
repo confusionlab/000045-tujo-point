@@ -122,12 +122,17 @@ export const reorder = mutation({
   },
 });
 
-export const archive = mutation({
+export const remove = mutation({
   args: {
     id: v.id("tickets"),
   },
   handler: async (ctx, args) => {
-    await ctx.db.patch(args.id, { isActive: false });
+    const ticket = await ctx.db.get(args.id);
+    if (!ticket) {
+      throw new Error("ticket_not_found");
+    }
+
+    await ctx.db.delete(ticket._id);
     return { ok: true };
   },
 });
