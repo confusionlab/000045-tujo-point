@@ -1208,22 +1208,47 @@ function AdminSelectField({
 function useSortableAdminOrder<T extends string>(serverIds: T[]) {
   const [localOrder, setLocalOrder] = useState<T[]>([]);
   const [draggingId, setDraggingId] = useState<T | null>(null);
-  const [pendingServerSignature, setPendingServerSignature] = useState<string | null>(null);
+  const [isAwaitingServerOrder, setIsAwaitingServerOrder] = useState(false);
   const dragStartOrderRef = useRef<T[]>([]);
 
-  const serverSignature = serverIds.join("|");
   const localOrderMatchesServerItems = haveSameIds(localOrder, serverIds);
+  const serverMatchesLocalOrder =
+    localOrderMatchesServerItems && areIdListsEqual(localOrder, serverIds);
 
   const shouldUseLocalOrder =
     draggingId !== null ||
-    (pendingServerSignature !== null &&
+    (isAwaitingServerOrder &&
       localOrderMatchesServerItems &&
-      serverSignature === pendingServerSignature);
+      !serverMatchesLocalOrder);
 
   const orderedIds =
     shouldUseLocalOrder && localOrderMatchesServerItems
       ? localOrder
       : serverIds;
+
+  useEffect(() => {
+    if (!isAwaitingServerOrder || draggingId !== null) {
+      return;
+    }
+
+    if (serverMatchesLocalOrder || !localOrderMatchesServerItems) {
+      const resetTimeoutId = window.setTimeout(() => {
+        dragStartOrderRef.current = [];
+        setIsAwaitingServerOrder(false);
+        setLocalOrder([]);
+        setDraggingId(null);
+      }, 0);
+
+      return () => {
+        window.clearTimeout(resetTimeoutId);
+      };
+    }
+  }, [
+    draggingId,
+    isAwaitingServerOrder,
+    localOrderMatchesServerItems,
+    serverMatchesLocalOrder,
+  ]);
 
   function currentOrderSnapshot() {
     return [...orderedIds];
@@ -1237,7 +1262,7 @@ function useSortableAdminOrder<T extends string>(serverIds: T[]) {
     }
 
     dragStartOrderRef.current = startOrder;
-    setPendingServerSignature(null);
+    setIsAwaitingServerOrder(false);
     setLocalOrder(startOrder);
     setDraggingId(itemId);
   }
@@ -1270,7 +1295,7 @@ function useSortableAdminOrder<T extends string>(serverIds: T[]) {
     }
 
     setLocalOrder(nextOrder);
-    setPendingServerSignature(serverSignature);
+    setIsAwaitingServerOrder(true);
     return nextOrder;
   }
 
@@ -1280,7 +1305,7 @@ function useSortableAdminOrder<T extends string>(serverIds: T[]) {
 
   function resetToServer() {
     dragStartOrderRef.current = [];
-    setPendingServerSignature(null);
+    setIsAwaitingServerOrder(false);
     setLocalOrder([]);
     setDraggingId(null);
   }
