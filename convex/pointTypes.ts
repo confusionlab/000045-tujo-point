@@ -52,7 +52,9 @@ export const reorder = mutation({
     ids: v.array(v.id("pointTypes")),
   },
   handler: async (ctx, args) => {
-    const existingItems = await ctx.db.query("pointTypes").collect();
+    const existingItems = (await ctx.db.query("pointTypes").collect()).filter(
+      (item) => item.isActive,
+    );
     if (existingItems.length !== args.ids.length) {
       throw new Error("Point type list is out of date. Refresh and try again.");
     }

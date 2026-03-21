@@ -5,6 +5,9 @@ import { pickRandomTintColor } from "./lib/tintColors";
 import { purchaseExtension } from "./lib/screenTimeServer";
 import { buildBalanceMap } from "./lib/state";
 
+const SORT_ORDER_STEP = 10;
+const EXTENSION_SORT_BASE = 1_000;
+
 export const upsert = mutation({
   args: {
     id: v.optional(v.id("tickets")),
@@ -14,12 +17,14 @@ export const upsert = mutation({
     ticketKind: ticketKindValidator,
     screenTarget: v.optional(screenTargetValidator),
     grantedMinutes: v.optional(v.number()),
-    sortOrder: v.number(),
+    sortOrder: v.optional(v.number()),
     isActive: v.boolean(),
   },
   handler: async (ctx, args) => {
+    const existingItems = await ctx.db.query("tickets").collect();
+
     if (args.id) {
-      const existing = await ctx.db.get(args.id);
+      const existing = existingItems.find((item) => item._id === args.id);
       if (!existing) {
         throw new Error("ticket_not_found");
       }
@@ -32,7 +37,7 @@ export const upsert = mutation({
         ticketKind: args.ticketKind,
         screenTarget: args.screenTarget,
         grantedMinutes: args.grantedMinutes,
-        sortOrder: args.sortOrder,
+        sortOrder: args.sortOrder ?? existing.sortOrder,
         isActive: args.isActive,
       });
       return args.id;
@@ -46,9 +51,59 @@ export const upsert = mutation({
       ticketKind: args.ticketKind,
       screenTarget: args.screenTarget,
       grantedMinutes: args.grantedMinutes,
-      sortOrder: args.sortOrder,
+      sortOrder: args.sortOrder ?? getNextSortOrder(existingItems, args.ticketKind),
       isActive: args.isActive,
     });
+  },
+});
+
+export const reorder = mutation({
+  args: {
+    ids: v.array(v.id("tickets")),
+  },
+  handler: async (ctx, args) => {
+    const existingItems = await ctx.db.query("tickets").collect();
+    const genericItems = existingItems.filter(
+      (item) => item.isActive && item.ticketKind === "generic",
+    );
+    const extensionItems = existingItems
+      .filter(
+        (item) =>
+          item.isActive && item.ticketKind === "screen_time_extension",
+      )
+      .sort((left, right) =>
+        getExtensionSortKey(left.screenTarget).localeCompare(
+          getExtensionSortKey(right.screenTarget),
+        ),
+      );
+
+    if (genericItems.length !== args.ids.length) {
+      throw new Error("Ticket list is out of date. Refresh and try again.");
+    }
+
+    const existingIds = new Set(genericItems.map((item) => String(item._id)));
+    const proposedIds = new Set(args.ids.map((id) => String(id)));
+
+    if (
+      proposedIds.size !== args.ids.length ||
+      args.ids.some((id) => !existingIds.has(String(id)))
+    ) {
+      throw new Error("Ticket order is invalid.");
+    }
+
+    for (const [index, id] of args.ids.entries()) {
+      await ctx.db.patch(id, {
+        sortOrder: (index + 1) * SORT_ORDER_STEP,
+      });
+    }
+
+    for (const [index, ticket] of extensionItems.entries()) {
+      await ctx.db.patch(ticket._id, {
+        sortOrder: EXTENSION_SORT_BASE + (index + 1) * SORT_ORDER_STEP,
+      });
+    }
+
+    return { ok: true };
   },
 });
 
@@ -61,6 +116,39 @@ export const archive = mutation({
     return { ok: true };
   },
 });
+
+function getNextSortOrder(
+  items: Array<{
+    isActive: boolean;
+    sortOrder: number;
+    ticketKind: "generic" | "screen_time_extension";
+  }>,
+  ticketKind: "generic" | "screen_time_extension",
+) {
+  const relevantItems = items.filter(
+    (item) => item.isActive && item.ticketKind === ticketKind,
+  );
+  const baseSortOrder =
+    ticketKind === "screen_time_extension" ? EXTENSION_SORT_BASE : 0;
+  const maxSortOrder = relevantItems.reduce(
+    (currentMax, item) => Math.max(currentMax, item.sortOrder),
+    baseSortOrder,
+  );
+
+  return maxSortOrder + SORT_ORDER_STEP;
+}
+
+function getExtensionSortKey(screenTarget: string | undefined) {
+  if (screenTarget === "youtube") {
+    return "0-youtube";
+  }
+
+  if (screenTarget === "geometry_dash") {
+    return "1-geometry_dash";
+  }
+
+  return `2-${screenTarget ?? "unknown"}`;
+}
 
 export const useTicket = mutation({
   args: {

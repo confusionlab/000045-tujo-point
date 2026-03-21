@@ -190,6 +190,26 @@ export const parent = query({
     const ticketTintById = new Map(
       tickets.map((ticket) => [String(ticket._id), ticket.tintColor] as const),
     );
+    const activePointTypes = sortByOrder(pointTypes.filter((item) => item.isActive));
+    const activeQuests = sortByOrder(quests.filter((item) => item.isActive));
+    const activeGenericTickets = sortByOrder(
+      tickets.filter((item) => item.isActive && item.ticketKind === "generic"),
+    );
+    const activeExtensionTickets = sortByOrder(
+      tickets.filter(
+        (item) =>
+          item.isActive &&
+          item.ticketKind === "screen_time_extension" &&
+          item.screenTarget,
+      ),
+    );
+    const extensionTicketByTarget = new Map(
+      activeExtensionTickets
+        .filter((ticket): ticket is typeof activeExtensionTickets[number] & { screenTarget: ScreenTarget } =>
+          ticket.screenTarget !== undefined,
+        )
+        .map((ticket) => [ticket.screenTarget, ticket] as const),
+    );
     const now = Date.now();
 
     const screenTimePolicies = await Promise.all(
@@ -218,6 +238,7 @@ export const parent = query({
             policy.timezone,
             now,
           ),
+          extensionTicket: extensionTicketByTarget.get(policy.target) ?? null,
           remainingSeconds: Math.max(
             0,
             policy.baseDailyMinutes * 60 +
@@ -229,12 +250,12 @@ export const parent = query({
     );
 
     return {
-      pointTypes: sortByOrder(pointTypes).map((pointType) => ({
+      pointTypes: activePointTypes.map((pointType) => ({
         ...pointType,
         balance: balances.get(pointType._id) ?? 0,
       })),
-      quests: sortByOrder(quests),
-      tickets: sortByOrder(tickets),
+      quests: activeQuests,
+      tickets: activeGenericTickets,
       requests: [...requests].sort((a, b) => b.requestedAt - a.requestedAt),
       recentHistory: [...history]
         .sort((a, b) => b.occurredAt - a.occurredAt)
