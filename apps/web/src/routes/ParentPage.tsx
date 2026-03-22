@@ -113,6 +113,13 @@ type ParentScreenTimePolicy = {
     pointTypeId: Id<"pointTypes">;
   } | null;
 };
+type PendingRequestListItem = {
+  _id: Id<"questRequests">;
+  questNameSnapshot: string;
+  rewardPointsSnapshot: number;
+  pointTypeNameSnapshot: string;
+  requestedAt: number;
+};
 
 const MANUAL_SCREEN_TIME_MINUTES = 15;
 
@@ -139,6 +146,7 @@ export function ParentPage() {
   const [questSearch, setQuestSearch] = useState("");
   const [ticketSearch, setTicketSearch] = useState("");
   const [actionBusyKey, setActionBusyKey] = useState<string | null>(null);
+  const [pendingRequestBusyId, setPendingRequestBusyId] = useState<string | null>(null);
   const [actionConfirm, setActionConfirm] = useState<ActionConfirmState | null>(null);
   const [manualGrantDialog, setManualGrantDialog] = useState<{
     displayName: string;
@@ -454,6 +462,28 @@ export function ParentPage() {
     }
   }
 
+  async function handlePendingRequestDecision(
+    requestId: Id<"questRequests">,
+    decision: "approve" | "reject",
+  ) {
+    const busyId = String(requestId);
+    setPendingRequestBusyId(busyId);
+
+    if (decision === "approve") {
+      await wrapAction(
+        () => approveRequest({ requestId }),
+        "Quest approved.",
+      );
+    } else {
+      await wrapAction(
+        () => rejectRequest({ requestId }),
+        "Quest rejected.",
+      );
+    }
+
+    setPendingRequestBusyId(null);
+  }
+
   return (
     <ShellFrame>
       <div className="space-y-8">
@@ -461,61 +491,6 @@ export function ParentPage() {
           activeSection={activeSection}
           onSelect={setActiveSection}
         />
-
-        {pendingRequests.length > 0 ? (
-          <section className="space-y-4">
-            <ParentSectionHeader
-              title={`Pending Requests (${pendingRequests.length})`}
-            />
-
-            <div className="space-y-4">
-              {pendingRequests.map((request) => (
-                <Card
-                  key={request._id}
-                  className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between"
-                  padding="md"
-                  tone="paper"
-                >
-                  <div>
-                    <p className="font-display text-3xl text-[var(--ink)]">
-                      {request.questNameSnapshot}
-                    </p>
-                    <p className="text-sm font-semibold text-[var(--muted)]">
-                      +{request.rewardPointsSnapshot} {request.pointTypeNameSnapshot} points
-                      {" · requested "}
-                      {formatTimestamp(request.requestedAt)}
-                    </p>
-                  </div>
-                  <div className="flex gap-3">
-                    <Button
-                      onClick={() =>
-                        wrapAction(
-                          () => approveRequest({ requestId: request._id }),
-                          "Quest approved.",
-                        )
-                      }
-                      size="sm"
-                    >
-                      Approve
-                    </Button>
-                    <Button
-                      color="danger"
-                      onClick={() =>
-                        wrapAction(
-                          () => rejectRequest({ requestId: request._id }),
-                          "Quest rejected.",
-                        )
-                      }
-                      size="sm"
-                    >
-                      Reject
-                    </Button>
-                  </div>
-                </Card>
-              ))}
-            </div>
-          </section>
-        ) : null}
 
         {activeSection === "quests" ? (
           <section className="space-y-6">
@@ -906,6 +881,15 @@ export function ParentPage() {
           />
         ) : null}
 
+        {pendingRequests.length > 0 ? (
+          <PendingRequestsDialog
+            busyId={pendingRequestBusyId}
+            onApprove={(requestId) => handlePendingRequestDecision(requestId, "approve")}
+            onReject={(requestId) => handlePendingRequestDecision(requestId, "reject")}
+            requests={pendingRequests}
+          />
+        ) : null}
+
         {floatingCreateTab ? (
           <FloatingCreateButton
             label={floatingCreateTab === "quests" ? "New Quest" : "New Ticket"}
@@ -1162,30 +1146,6 @@ function FloatingCreateButton({
       </Button>
     </div>,
     document.body,
-  );
-}
-
-function ParentSectionHeader({
-  action,
-  description,
-  title,
-}: {
-  action?: ReactNode;
-  description?: string;
-  title: string;
-}) {
-  return (
-    <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
-      <div>
-        <h2 className="font-display text-4xl leading-[0.95] text-[var(--ink)]">{title}</h2>
-        {description ? (
-          <p className="mt-2 text-sm font-semibold leading-6 text-[var(--muted)]">
-            {description}
-          </p>
-        ) : null}
-      </div>
-      {action ? <div className="shrink-0">{action}</div> : null}
-    </div>
   );
 }
 
@@ -1572,6 +1532,71 @@ function ConfirmActionDialog({
               {item.submitLabel}
             </Button>
           </div>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function PendingRequestsDialog({
+  busyId,
+  onApprove,
+  onReject,
+  requests,
+}: {
+  busyId: string | null;
+  onApprove: (requestId: Id<"questRequests">) => Promise<void>;
+  onReject: (requestId: Id<"questRequests">) => Promise<void>;
+  requests: PendingRequestListItem[];
+}) {
+  return (
+    <Dialog open>
+      <DialogContent aria-describedby={undefined} className="max-w-lg" placement="center">
+        <DialogHeader className="mb-4">
+          <DialogTitle>
+            Pending Requests{requests.length > 1 ? ` (${requests.length})` : ""}
+          </DialogTitle>
+        </DialogHeader>
+        <div className="space-y-3">
+          {requests.map((request) => {
+            const isBusy = busyId === String(request._id);
+
+            return (
+              <Card className="space-y-4 px-5 py-4" key={request._id} tone="paper">
+                <div className="space-y-1">
+                  <p className="break-words font-display text-2xl leading-tight text-[var(--ink)]">
+                    {request.questNameSnapshot}
+                  </p>
+                  <p className="text-sm font-semibold text-[var(--muted)]">
+                    +{request.rewardPointsSnapshot}
+                    {" · requested "}
+                    {formatTimestamp(request.requestedAt)}
+                  </p>
+                </div>
+                <div className="flex justify-end gap-3">
+                  <Button
+                    color="paper"
+                    disabled={isBusy}
+                    onClick={() => {
+                      void onReject(request._id);
+                    }}
+                    type="button"
+                  >
+                    Reject
+                  </Button>
+                  <Button
+                    loading={isBusy}
+                    onClick={() => {
+                      void onApprove(request._id);
+                    }}
+                    type="button"
+                  >
+                    Approve
+                  </Button>
+                </div>
+              </Card>
+            );
+          })}
         </div>
       </DialogContent>
     </Dialog>
