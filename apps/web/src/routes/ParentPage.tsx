@@ -56,6 +56,7 @@ import {
   formatTimestamp,
   screenTargetLabel,
 } from "@/lib/formatters";
+import { getUserFacingErrorMessage } from "@/lib/errors";
 import { cn } from "@/lib/utils";
 
 type CreateModalTab = "pointTypes" | "quests" | "tickets";
@@ -240,9 +241,7 @@ export function ParentPage() {
     } catch (error) {
       options?.onError?.();
       if (typeof window !== "undefined") {
-        window.alert(
-          error instanceof Error ? error.message.replaceAll("_", " ") : "Action failed.",
-        );
+        window.alert(getUserFacingErrorMessage(error));
       }
       return false;
     }

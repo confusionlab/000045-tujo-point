@@ -24,6 +24,7 @@ import {
   screenTargetLabel,
 } from "@/lib/formatters";
 import { createButtonThemeStyle, type ButtonThemeStyle } from "@/lib/buttonTheme";
+import { getUserFacingErrorMessage } from "@/lib/errors";
 
 type ChildSection = "points" | "tickets" | "quests" | "screenTime";
 
@@ -79,6 +80,9 @@ export function ChildPage() {
       await runTicketUse({ ticketId });
     } catch (error) {
       console.error("Ticket failed", error);
+      if (typeof window !== "undefined") {
+        window.alert(getUserFacingErrorMessage(error));
+      }
     } finally {
       setBusyKey(null);
     }
@@ -90,6 +94,9 @@ export function ChildPage() {
       await runQuestSubmit({ questId });
     } catch (error) {
       console.error("Quest failed", error);
+      if (typeof window !== "undefined") {
+        window.alert(getUserFacingErrorMessage(error));
+      }
     } finally {
       setBusyKey(null);
     }
@@ -101,6 +108,9 @@ export function ChildPage() {
       await runQuestCancel({ requestId });
     } catch (error) {
       console.error("Cancel failed", error);
+      if (typeof window !== "undefined") {
+        window.alert(getUserFacingErrorMessage(error));
+      }
     } finally {
       setBusyKey(null);
     }

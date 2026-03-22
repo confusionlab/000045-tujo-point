@@ -17,7 +17,14 @@ export const upsert = mutation({
     isActive: v.boolean(),
   },
   handler: async (ctx, args) => {
-    const existingItems = await ctx.db.query("quests").collect();
+    const [existingItems, pointType] = await Promise.all([
+      ctx.db.query("quests").collect(),
+      ctx.db.get(args.pointTypeId),
+    ]);
+
+    if (!pointType) {
+      throw new Error("point_type_not_found");
+    }
 
     if (args.id) {
       const existing = existingItems.find((item) => item._id === args.id);
