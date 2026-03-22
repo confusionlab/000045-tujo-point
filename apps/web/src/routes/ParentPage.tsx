@@ -1547,12 +1547,6 @@ function ConfirmActionDialog({
   onClose: () => void;
   onConfirm: () => Promise<void>;
 }) {
-  const pointsLabel = `${item.points} ${item.pointLabel} point${item.points === 1 ? "" : "s"}`;
-  const body =
-    item.kind === "quest"
-      ? `This will award ${pointsLabel} for ${item.label}.`
-      : `This will spend ${pointsLabel} for ${item.label}.`;
-
   return (
     <Dialog open onOpenChange={(isOpen) => {
       if (!isOpen && !busy) {
@@ -1564,9 +1558,6 @@ function ConfirmActionDialog({
           <DialogTitle>{item.title}</DialogTitle>
         </DialogHeader>
         <div className="space-y-5">
-          <p className="text-sm font-semibold leading-6 text-[var(--muted)]">
-            {body}
-          </p>
           <div className="flex justify-end gap-3">
             <Button color="paper" disabled={busy} onClick={onClose} type="button">
               Cancel
