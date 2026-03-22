@@ -211,6 +211,26 @@ export const parent = query({
         .map((ticket) => [ticket.screenTarget, ticket] as const),
     );
     const now = Date.now();
+    const last30DayKeys = getRecentLocalDateKeys(now, DEFAULT_TIMEZONE, 30);
+    const last30DayKeySet = new Set(last30DayKeys);
+    const earningsByPointTypeAndDay = new Map<string, number>();
+
+    for (const event of history) {
+      if (event.deltaPoints <= 0) {
+        continue;
+      }
+
+      const dateKey = getLocalDateKey(event.occurredAt, DEFAULT_TIMEZONE);
+      if (!last30DayKeySet.has(dateKey)) {
+        continue;
+      }
+
+      const bucketKey = `${event.pointTypeId}:${dateKey}`;
+      earningsByPointTypeAndDay.set(
+        bucketKey,
+        (earningsByPointTypeAndDay.get(bucketKey) ?? 0) + event.deltaPoints,
+      );
+    }
 
     const screenTimePolicies = await Promise.all(
       policies.map(async (policy) => {
@@ -253,6 +273,10 @@ export const parent = query({
       pointTypes: activePointTypes.map((pointType) => ({
         ...pointType,
         balance: balances.get(pointType._id) ?? 0,
+        earningsLast30Days: last30DayKeys.map((dateKey) => ({
+          dateKey,
+          total: earningsByPointTypeAndDay.get(`${pointType._id}:${dateKey}`) ?? 0,
+        })),
       })),
       quests: activeQuests,
       tickets: activeGenericTickets,

@@ -3,7 +3,6 @@ import {
   DndContext,
   KeyboardSensor,
   MouseSensor,
-  TouchSensor,
   useSensor,
   useSensors,
   type DragEndEvent,
@@ -18,7 +17,7 @@ import {
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { useMutation, useQuery } from "convex/react";
-import { ArrowLeft, MoreHorizontal, Plus, Search, Settings2 } from "lucide-react";
+import { MoreHorizontal, Search } from "lucide-react";
 import { createPortal } from "react-dom";
 import {
   useId,
@@ -32,10 +31,8 @@ import {
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
 } from "react";
-import { useNavigate } from "react-router-dom";
 import { api } from "@convex/_generated/api";
 import type { Id } from "@convex/_generated/dataModel";
-import { QuestCard } from "@/components/QuestCard";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/shadcn/dialog";
 import {
   DropdownMenu,
@@ -52,7 +49,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/shadcn/select";
-import { Button, Card, EmptyState, FlashBanner, LoadingPanel, ShellFrame } from "@/components/ui";
+import { PointsOverviewSection } from "@/components/PointsOverviewSection";
+import { Button, Card, EmptyState, LoadingPanel, ShellFrame } from "@/components/ui";
 import {
   formatScreenTimeProgress,
   formatTimestamp,
@@ -61,8 +59,6 @@ import {
 import { cn } from "@/lib/utils";
 
 type CreateModalTab = "pointTypes" | "quests" | "tickets";
-type SettingsView = CreateModalTab | "screen";
-type ParentView = "home" | SettingsView;
 type EditingItem =
   | { tab: "pointTypes"; id: Id<"pointTypes"> }
   | { tab: "quests"; id: Id<"quests"> }
@@ -78,19 +74,27 @@ type DeleteDialogState =
     }
   | { kind: "quest"; id: Id<"quests">; label: string }
   | { kind: "ticket"; id: Id<"tickets">; label: string };
+type ActionConfirmState =
+  | {
+      kind: "quest";
+      id: Id<"quests">;
+      label: string;
+      pointLabel: string;
+      points: number;
+      submitLabel: string;
+      title: string;
+    }
+  | {
+      kind: "ticket";
+      id: Id<"tickets">;
+      label: string;
+      pointLabel: string;
+      points: number;
+      submitLabel: string;
+      title: string;
+    };
+type ParentSection = "quests" | "tickets" | "pointTypes" | "screen";
 type ScreenTimeTarget = "youtube" | "geometry_dash";
-type ParentRequestQuestGroup = {
-  pointType: {
-    _id: Id<"pointTypes">;
-    name: string;
-  };
-  items: Array<{
-    _id: Id<"quests">;
-    name: string;
-    rewardPoints: number;
-    tintColor?: string | null;
-  }>;
-};
 type ParentScreenTimePolicy = {
   _id: Id<"screenTimePolicies">;
   target: ScreenTimeTarget;
@@ -110,18 +114,12 @@ type ParentScreenTimePolicy = {
   } | null;
 };
 
-const ACTIVE_NOW_THRESHOLD_MS = 20_000;
-const ACTIVE_STATUS_REFRESH_MS = 1_000;
 const MANUAL_SCREEN_TIME_MINUTES = 15;
-const DEFAULT_ONE_TIME_QUEST_REWARD = 3;
-const TOUCH_DRAG_DELAY_MS = 260;
-const TOUCH_DRAG_TOLERANCE_PX = 10;
 
-export function ParentPage({ view }: { view: ParentView }) {
+export function ParentPage() {
   const data = useQuery(api.dashboard.parent, {});
-  const navigate = useNavigate();
+  const childPointsData = useQuery(api.dashboard.child, {});
   const savePointType = useMutation(api.pointTypes.upsert);
-  const reorderPointTypes = useMutation(api.pointTypes.reorder);
   const removePointType = useMutation(api.pointTypes.remove);
   const saveQuest = useMutation(api.quests.upsert);
   const reorderQuestTypes = useMutation(api.quests.reorder);
@@ -132,63 +130,36 @@ export function ParentPage({ view }: { view: ParentView }) {
   const approveRequest = useMutation(api.requests.approve);
   const rejectRequest = useMutation(api.requests.reject);
   const completeQuestDirectly = useMutation(api.requests.completeQuestDirectly);
-  const completeOneTimeQuestDirectly = useMutation(api.requests.completeOneTimeQuestDirectly);
+  const runTicketDirectly = useMutation(api.tickets.useTicket);
   const updatePolicy = useMutation(api.screenTime.updatePolicy);
   const grantManualScreenTime = useMutation(api.screenTime.grantManualExtension);
-  const [flash, setFlash] = useState<{ tone: "success" | "error"; message: string } | null>(null);
-  const [activityNow, setActivityNow] = useState(() => Date.now());
-  const [isRequestComposerOpen, setIsRequestComposerOpen] = useState(false);
-  const [isOneTimeQuestExpanded, setIsOneTimeQuestExpanded] = useState(false);
-  const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
+  const [createModalTab, setCreateModalTab] = useState<CreateModalTab | null>(null);
   const [editingItem, setEditingItem] = useState<EditingItem | null>(null);
+  const [activeSection, setActiveSection] = useState<ParentSection>("quests");
   const [questSearch, setQuestSearch] = useState("");
-  const [requestBusyKey, setRequestBusyKey] = useState<string | null>(null);
-  const [quickAddCompletedQuestIds, setQuickAddCompletedQuestIds] = useState<string[]>([]);
-  const [quickAddCompletedOneTimeQuestNames, setQuickAddCompletedOneTimeQuestNames] = useState<string[]>([]);
+  const [ticketSearch, setTicketSearch] = useState("");
+  const [actionBusyKey, setActionBusyKey] = useState<string | null>(null);
+  const [actionConfirm, setActionConfirm] = useState<ActionConfirmState | null>(null);
   const [manualGrantDialog, setManualGrantDialog] = useState<{
     displayName: string;
     target: ScreenTimeTarget;
   } | null>(null);
   const [deleteDialog, setDeleteDialog] = useState<DeleteDialogState | null>(null);
 
-  useEffect(() => {
-    const intervalId = window.setInterval(() => {
-      setActivityNow(Date.now());
-    }, ACTIVE_STATUS_REFRESH_MS);
-
-    return () => {
-      window.clearInterval(intervalId);
-    };
-  }, []);
-
   const pointTypes = data?.pointTypes;
-  const pointTypeIds = useMemo(
-    () => (pointTypes ?? []).map((item) => item._id),
-    [pointTypes],
-  );
   const quests = data?.quests;
   const tickets = data?.tickets;
 
-  const pointTypeSort = useSortableAdminOrder(pointTypeIds);
   const sortSensors = useSensors(
     useSensor(MouseSensor, {
       activationConstraint: { distance: 6 },
-    }),
-    useSensor(TouchSensor, {
-      activationConstraint: {
-        delay: TOUCH_DRAG_DELAY_MS,
-        tolerance: TOUCH_DRAG_TOLERANCE_PX,
-      },
     }),
     useSensor(KeyboardSensor, {
       coordinateGetter: sortableKeyboardCoordinates,
     }),
   );
 
-  const orderedPointTypes = useMemo(
-    () => orderItemsByIds(pointTypes ?? [], pointTypeSort.orderedIds),
-    [pointTypes, pointTypeSort.orderedIds],
-  );
+  const orderedPointTypes = useMemo(() => pointTypes ?? [], [pointTypes]);
   const orderedQuests = useMemo(() => quests ?? [], [quests]);
   const orderedTickets = useMemo(() => tickets ?? [], [tickets]);
 
@@ -200,62 +171,31 @@ export function ParentPage({ view }: { view: ParentView }) {
       })),
     [orderedPointTypes],
   );
+  const pointTypeById = useMemo(
+    () => new Map(orderedPointTypes.map((pointType) => [pointType._id, pointType] as const)),
+    [orderedPointTypes],
+  );
   const pendingRequests = useMemo(
     () => (data?.requests ?? []).filter((request) => request.status === "pending"),
     [data?.requests],
   );
-  const normalizedQuestSearch = questSearch.trim().toLowerCase();
+  const pendingRequestByQuestId = useMemo(
+    () => new Map(pendingRequests.map((request) => [request.questId, request] as const)),
+    [pendingRequests],
+  );
   const questGroups = useMemo(
-    () =>
-      orderedPointTypes.map((pointType) => ({
-        items: orderedQuests.filter((quest) => quest.pointTypeId === pointType._id),
-        pointType,
-      })),
-    [orderedPointTypes, orderedQuests],
+    () => groupItemsByPointType(orderedPointTypes, orderedQuests, questSearch),
+    [orderedPointTypes, orderedQuests, questSearch],
   );
   const ticketGroups = useMemo(
-    () =>
-      orderedPointTypes.map((pointType) => ({
-        items: orderedTickets.filter((ticket) => ticket.pointTypeId === pointType._id),
-        pointType,
-      })),
-    [orderedPointTypes, orderedTickets],
+    () => groupItemsByPointType(orderedPointTypes, orderedTickets, ticketSearch),
+    [orderedPointTypes, orderedTickets, ticketSearch],
   );
-  const filteredRequestQuestGroups = useMemo<ParentRequestQuestGroup[]>(
-    () =>
-      orderedPointTypes
-        .map((pointType) => {
-          const matchesPointType =
-            normalizedQuestSearch.length > 0 &&
-            pointType.name.toLowerCase().includes(normalizedQuestSearch);
-          const items = orderedQuests
-            .filter((quest) => quest.pointTypeId === pointType._id)
-            .filter(
-              (quest) =>
-                normalizedQuestSearch.length === 0 ||
-                matchesPointType ||
-                quest.name.toLowerCase().includes(normalizedQuestSearch),
-            )
-            .map((quest) => ({
-              _id: quest._id,
-              name: quest.name,
-              rewardPoints: quest.rewardPoints,
-              tintColor: quest.tintColor,
-            }));
-
-          return {
-            items,
-            pointType: {
-              _id: pointType._id,
-              name: pointType.name,
-            },
-          };
-        })
-        .filter((group) => group.items.length > 0),
-    [normalizedQuestSearch, orderedPointTypes, orderedQuests],
-  );
+  const floatingCreateTab: CreateModalTab | null =
+    activeSection === "quests" || activeSection === "tickets"
+      ? activeSection
+      : null;
   const defaultPointTypeId = pointTypeOptions[0]?.value;
-  const createModalTab = getCreateModalTab(view);
   const editingPointType =
     editingItem?.tab === "pointTypes"
       ? orderedPointTypes.find((item) => item._id === editingItem.id) ?? null
@@ -281,39 +221,31 @@ export function ParentPage({ view }: { view: ParentView }) {
     );
   }
 
-  const isHomeView = view === "home";
-  const isSettingsView = view !== "home";
-  const showCenteredLogo = isHomeView && pendingRequests.length === 0;
-
   async function wrapAction(
     task: () => Promise<unknown>,
-    message: string,
+    _message: string,
     options?: { onError?: () => void },
   ) {
     try {
       await task();
-      setFlash({ tone: "success", message });
       return true;
     } catch (error) {
       options?.onError?.();
-      setFlash({
-        tone: "error",
-        message: error instanceof Error ? error.message.replaceAll("_", " ") : "Action failed.",
-      });
+      if (typeof window !== "undefined") {
+        window.alert(
+          error instanceof Error ? error.message.replaceAll("_", " ") : "Action failed.",
+        );
+      }
       return false;
     }
   }
 
   function closeEditorModals() {
-    setIsRequestComposerOpen(false);
-    setIsOneTimeQuestExpanded(false);
-    setIsCreateModalOpen(false);
+    setCreateModalTab(null);
     setEditingItem(null);
+    setActionConfirm(null);
     setManualGrantDialog(null);
     setDeleteDialog(null);
-    setQuestSearch("");
-    setQuickAddCompletedQuestIds([]);
-    setQuickAddCompletedOneTimeQuestNames([]);
   }
 
   async function handleDeleteConfirm() {
@@ -349,34 +281,14 @@ export function ParentPage({ view }: { view: ParentView }) {
     }
   }
 
-  function openCreateModal() {
-    setIsRequestComposerOpen(false);
+  function openCreateModal(tab: CreateModalTab) {
     setEditingItem(null);
-    setIsCreateModalOpen(true);
+    setCreateModalTab(tab);
   }
 
   function openEditModal(item: EditingItem) {
-    setIsRequestComposerOpen(false);
-    setIsCreateModalOpen(false);
+    setCreateModalTab(null);
     setEditingItem(item);
-  }
-
-  function openRequestComposer() {
-    setEditingItem(null);
-    setIsCreateModalOpen(false);
-    setIsOneTimeQuestExpanded(false);
-    setQuestSearch("");
-    setQuickAddCompletedQuestIds([]);
-    setQuickAddCompletedOneTimeQuestNames([]);
-    setIsRequestComposerOpen(true);
-  }
-
-  function closeRequestComposer() {
-    setIsRequestComposerOpen(false);
-    setIsOneTimeQuestExpanded(false);
-    setQuestSearch("");
-    setQuickAddCompletedQuestIds([]);
-    setQuickAddCompletedOneTimeQuestNames([]);
   }
 
   async function handlePointTypeSubmit(
@@ -481,10 +393,9 @@ export function ParentPage({ view }: { view: ParentView }) {
     const fallbackPointTypeId = extensionTicket?.pointTypeId ?? defaultPointTypeId;
 
     if (!fallbackPointTypeId) {
-      setFlash({
-        tone: "error",
-        message: "Add a point type before editing screen time tickets.",
-      });
+      if (typeof window !== "undefined") {
+        window.alert("Add a point type before editing screen time tickets.");
+      }
       return;
     }
 
@@ -517,168 +428,47 @@ export function ParentPage({ view }: { view: ParentView }) {
     }
   }
 
-  async function handleRequestQuestSubmit(questId: Id<"quests">) {
-    setRequestBusyKey(String(questId));
-    const didSucceed = await wrapAction(
-      () => completeQuestDirectly({ questId }),
-      "Quest submitted.",
-    );
-    setRequestBusyKey(null);
-
-    if (didSucceed) {
-      setQuickAddCompletedQuestIds((current) =>
-        current.includes(String(questId)) ? current : [...current, String(questId)],
-      );
-    }
-  }
-
-  async function submitOneTimeQuestRequestWithValues({
-    name,
-    pointTypeId,
-    rewardPoints,
-  }: {
-    name: string;
-    pointTypeId: string;
-    rewardPoints: number;
-  }) {
-    const normalizedName = normalizeQuickAddName(name);
-    const normalizedSearchName = normalizeQuickAddName(questSearch);
-
-    if (
-      quickAddCompletedOneTimeQuestNames.includes(normalizedName) ||
-      (normalizedSearchName.length > 0 &&
-        quickAddCompletedOneTimeQuestNames.includes(normalizedSearchName))
-    ) {
-      return false;
-    }
-
-    if (!pointTypeId) {
-      setFlash({
-        tone: "error",
-        message: "Add a point type first, then you can create a one-time quest.",
-      });
-      return false;
-    }
-
-    setRequestBusyKey("one-time");
-    const didSucceed = await wrapAction(
-      () =>
-        completeOneTimeQuestDirectly({
-          name,
-          pointTypeId: pointTypeId as Id<"pointTypes">,
-          rewardPoints,
-        }),
-      "One-time quest submitted.",
-    );
-    setRequestBusyKey(null);
-
-    if (didSucceed) {
-      setIsOneTimeQuestExpanded(false);
-      setQuickAddCompletedOneTimeQuestNames((current) => {
-        const nextNames = current.includes(normalizedName)
-          ? current
-          : [...current, normalizedName];
-
-        if (
-          normalizedSearchName.length === 0 ||
-          nextNames.includes(normalizedSearchName)
-        ) {
-          return nextNames;
-        }
-
-        return [...nextNames, normalizedSearchName];
-      });
-    }
-
-    return didSucceed;
-  }
-
-  async function handleOneTimeQuestRequestSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const form = event.currentTarget;
-    const formData = new FormData(form);
-
-    const didSucceed = await submitOneTimeQuestRequestWithValues({
-      name: readString(formData, "name"),
-      pointTypeId: readString(formData, "pointTypeId"),
-      rewardPoints: readNumber(formData, "rewardPoints"),
-    });
-
-    if (didSucceed) {
-      form.reset();
-    }
-  }
-
-  function handlePointTypeDragEnd(event: DragEndEvent) {
-    const nextOrder = pointTypeSort.handleDragEnd(event);
-    if (!nextOrder) {
+  async function handleActionConfirm() {
+    if (!actionConfirm) {
       return;
     }
 
-    void wrapAction(
-      () => reorderPointTypes({ ids: nextOrder }),
-      "Point types reordered.",
-      { onError: pointTypeSort.resetToServer },
-    );
+    const busyKey = String(actionConfirm.id);
+    setActionBusyKey(busyKey);
+
+    const didSucceed =
+      actionConfirm.kind === "quest"
+        ? await wrapAction(
+            () => completeQuestDirectly({ questId: actionConfirm.id }),
+            "Quest added.",
+          )
+        : await wrapAction(
+            () => runTicketDirectly({ ticketId: actionConfirm.id }),
+            "Ticket used.",
+          );
+
+    setActionBusyKey(null);
+
+    if (didSucceed) {
+      setActionConfirm(null);
+    }
   }
 
   return (
     <ShellFrame>
-      <div className="relative isolate flex min-h-[calc(100dvh-3rem)] flex-col">
-        {flash?.tone === "error" ? (
-          <div className="relative z-20">
-            <FlashBanner message={flash.message} tone={flash.tone} />
-          </div>
-        ) : null}
+      <div className="space-y-8">
+        <ParentSectionTabs
+          activeSection={activeSection}
+          onSelect={setActiveSection}
+        />
 
-        <div className="relative z-10 mb-6">
-          {isHomeView ? (
-            <div className="flex justify-end">
-              <Button
-                aria-label="Open parent settings"
-                className="size-10 shrink-0"
-                color="paper"
-                iconOnly
-                onClick={() => {
-                  closeEditorModals();
-                  navigate("/parent/settings");
-                }}
-                size="sm"
-                type="button"
-              >
-                <Settings2 aria-hidden="true" className="ui-button__icon" />
-              </Button>
-            </div>
-          ) : null}
-
-          {isSettingsView ? (
-            <ParentSettingsTabs
-              currentView={view}
-              onBack={() => {
-                closeEditorModals();
-                navigate("/parent");
-              }}
-              onNavigate={(pathname) => {
-                closeEditorModals();
-                navigate(pathname);
-              }}
+        {pendingRequests.length > 0 ? (
+          <section className="space-y-4">
+            <ParentSectionHeader
+              title={`Pending Requests (${pendingRequests.length})`}
             />
-          ) : null}
-        </div>
 
-        {showCenteredLogo ? (
-          <div className="pointer-events-none fixed inset-0 z-0 flex items-center justify-center px-6">
-            <img
-              alt="TuJo"
-              className="h-auto w-[min(20rem,58vw)] drop-shadow-[0_28px_60px_rgba(33,24,12,0.18)]"
-              src="/tujo-point.png"
-            />
-          </div>
-        ) : null}
-
-        {isHomeView ? (
-          pendingRequests.length > 0 ? (
-            <div className="relative z-10 space-y-4">
+            <div className="space-y-4">
               {pendingRequests.map((request) => (
                 <Card
                   key={request._id}
@@ -691,7 +481,8 @@ export function ParentPage({ view }: { view: ParentView }) {
                       {request.questNameSnapshot}
                     </p>
                     <p className="text-sm font-semibold text-[var(--muted)]">
-                      +{request.rewardPointsSnapshot} {request.pointTypeNameSnapshot} points · requested{" "}
+                      +{request.rewardPointsSnapshot} {request.pointTypeNameSnapshot} points
+                      {" · requested "}
                       {formatTimestamp(request.requestedAt)}
                     </p>
                   </div>
@@ -723,332 +514,302 @@ export function ParentPage({ view }: { view: ParentView }) {
                 </Card>
               ))}
             </div>
-          ) : null
+          </section>
         ) : null}
 
-        {view === "pointTypes" ? (
-          <div className="space-y-5">
-          <DndContext
-            collisionDetection={closestCenter}
-            onDragCancel={pointTypeSort.handleDragCancel}
-            onDragEnd={handlePointTypeDragEnd}
-            onDragStart={pointTypeSort.handleDragStart}
-            sensors={sortSensors}
-          >
-            <SortableContext items={pointTypeSort.orderedIds} strategy={verticalListSortingStrategy}>
-              <div className="space-y-5">
-                {orderedPointTypes.map((pointType) => (
-                  <SortableAdminCard
-                    id={pointType._id}
+        {activeSection === "quests" ? (
+          <section className="space-y-6">
+            <SectionSearchField
+              onChange={setQuestSearch}
+              placeholder="Search"
+              value={questSearch}
+            />
+
+            {orderedPointTypes.length === 0 ? (
+              <EmptyState
+                body="Add a point type first, then quests can live inside each category."
+                title="No point types yet"
+              />
+            ) : orderedQuests.length === 0 ? (
+              <EmptyState
+                body="Create a quest to start awarding points from this screen."
+                title="No quests yet"
+              />
+            ) : questGroups.length > 0 ? (
+              <div className="space-y-8">
+                {questGroups.map(({ items, pointType }) => (
+                  <PointTypeGroupedSortableSection
+                    emptyLabel={`No quests in ${pointType.name} yet.`}
+                    items={items}
                     key={pointType._id}
-                  >
-                    <div className="space-y-2">
-                      <div className="flex items-start justify-between gap-3">
-                        <p className="min-w-0 flex-1 font-display text-3xl leading-[0.95] text-[var(--ink)]">
-                          {pointType.name}
-                        </p>
-                        <AdminCardMenu
-                          label={pointType.name}
-                          onDelete={() =>
-                            setDeleteDialog({
-                              kind: "pointType",
-                              id: pointType._id,
-                              label: pointType.name,
-                              questCount: orderedQuests.filter(
-                                (quest) => quest.pointTypeId === pointType._id,
-                              ).length,
-                              ticketCount:
-                                orderedTickets.filter(
-                                  (ticket) => ticket.pointTypeId === pointType._id,
-                                ).length +
-                                data.screenTimePolicies.filter(
-                                  (policy) => policy.extensionTicket?.pointTypeId === pointType._id,
-                                ).length,
-                            })
-                          }
-                          onEdit={() => openEditModal({ tab: "pointTypes", id: pointType._id })}
-                        />
-                      </div>
-                      <p className="font-display text-2xl text-[var(--ink)]/80">
-                        {pointType.balance} pts
-                      </p>
-                    </div>
-                  </SortableAdminCard>
-                ))}
-              </div>
-            </SortableContext>
-          </DndContext>
-          </div>
-        ) : null}
-
-        {view === "quests" ? (
-          orderedPointTypes.length > 0 ? (
-            <div className="space-y-8">
-            {questGroups.map(({ items, pointType }) => (
-              <PointTypeGroupedSortableSection
-                emptyLabel={`No quests in ${pointType.name} yet.`}
-                items={items}
-                key={pointType._id}
-                onReorder={(nextOrder, onError) => {
-                  void wrapAction(
-                    () =>
-                      reorderQuestTypes({
-                        ids: nextOrder as Id<"quests">[],
-                        pointTypeId: pointType._id,
-                      }),
-                    `${pointType.name} quests reordered.`,
-                    { onError },
-                  );
-                }}
-                renderItem={(quest) => (
-                  <SortableAdminCard
-                    id={quest._id}
-                    key={quest._id}
-                  >
-                    <div className="space-y-2">
-                      <div className="flex items-start justify-between gap-3">
-                        <p className="min-w-0 flex-1 font-display text-3xl leading-[0.95] text-[var(--ink)]">
-                          {quest.name}
-                        </p>
-                        <AdminCardMenu
-                          label={quest.name}
-                          onDelete={() =>
-                            setDeleteDialog({
-                              kind: "quest",
-                              id: quest._id,
-                              label: quest.name,
-                            })
-                          }
-                          onEdit={() => openEditModal({ tab: "quests", id: quest._id })}
-                        />
-                      </div>
-                      <p className="font-display text-2xl text-[var(--ink)]/80">
-                        {quest.rewardPoints} pts
-                      </p>
-                    </div>
-                  </SortableAdminCard>
-                )}
-                sensors={sortSensors}
-                title={pointType.name}
-              />
-            ))}
-            </div>
-          ) : (
-            <EmptyState
-              body="Add a point type first, then you can organize quests inside each category."
-              title="No point types yet"
-            />
-          )
-        ) : null}
-
-        {view === "tickets" ? (
-          orderedPointTypes.length > 0 ? (
-            <div className="space-y-8">
-            {ticketGroups.map(({ items, pointType }) => (
-              <PointTypeGroupedSortableSection
-                emptyLabel={`No tickets in ${pointType.name} yet.`}
-                items={items}
-                key={pointType._id}
-                onReorder={(nextOrder, onError) => {
-                  void wrapAction(
-                    () =>
-                      reorderTickets({
-                        ids: nextOrder as Id<"tickets">[],
-                        pointTypeId: pointType._id,
-                      }),
-                    `${pointType.name} tickets reordered.`,
-                    { onError },
-                  );
-                }}
-                renderItem={(ticket) => (
-                  <SortableAdminCard
-                    id={ticket._id}
-                    key={ticket._id}
-                  >
-                    <div className="space-y-2">
-                      <div className="flex items-start justify-between gap-3">
-                        <p className="min-w-0 flex-1 font-display text-3xl leading-[0.95] text-[var(--ink)]">
-                          {ticket.name}
-                        </p>
-                        <AdminCardMenu
-                          label={ticket.name}
-                          onDelete={() =>
-                            setDeleteDialog({
-                              kind: "ticket",
-                              id: ticket._id,
-                              label: ticket.name,
-                            })
-                          }
-                          onEdit={() => openEditModal({ tab: "tickets", id: ticket._id })}
-                        />
-                      </div>
-                      <p className="font-display text-2xl text-[var(--ink)]/80">
-                        {ticket.costPoints} pts
-                      </p>
-                    </div>
-                  </SortableAdminCard>
-                )}
-                sensors={sortSensors}
-                title={pointType.name}
-              />
-            ))}
-            </div>
-          ) : (
-            <EmptyState
-              body="Add a point type first, then you can organize tickets inside each category."
-              title="No point types yet"
-            />
-          )
-        ) : null}
-
-        {view === "screen" ? (
-          <div className="space-y-4">
-          {data.screenTimePolicies.map((policy) => {
-            const activeNow = isScreenTimeActiveNow(
-              policy.lastUsageReportedAt,
-              activityNow,
-            );
-            const extensionTicket = policy.extensionTicket;
-
-            return (
-              <Card
-                as="section"
-                className="space-y-4 p-5"
-                key={policy._id}
-                tone="paper"
-              >
-                <div className="flex items-start justify-between gap-3">
-                  <div>
-                    <p className="font-display text-3xl text-[var(--ink)]">
-                      {screenTargetLabel(policy.target)}
-                    </p>
-                  </div>
-                  <button
-                    aria-label={`Edit ${policy.displayName}`}
-                    className="ui-hover-text inline-flex shrink-0 items-center justify-center text-[var(--muted)]"
-                    onClick={() => openEditModal({ tab: "screen", id: policy._id })}
-                    type="button"
-                  >
-                    <MoreHorizontal aria-hidden="true" className="size-6" strokeWidth={2.25} />
-                  </button>
-                </div>
-
-                <div className="grid gap-4 md:grid-cols-2">
-                  <AdminSummaryField
-                    label="Today's Screen Time"
-                    value={formatScreenTimeProgress(
-                      policy.activeUsedSeconds,
-                      policy.baseDailyMinutes,
-                      policy.extraGrantedMinutes,
-                    )}
-                  />
-                  <div className="rounded-[1.35rem] border border-[rgba(61,64,91,0.12)] bg-white/72 px-4 py-3 shadow-[inset_0_1px_0_rgba(255,255,255,0.55)]">
-                    {(() => {
-                      const lastUsageReport = formatLastUsageReport(
-                        policy.lastUsageReportedAt,
-                        activityNow,
+                    onReorder={(nextOrder, onError) => {
+                      void wrapAction(
+                        () =>
+                          reorderQuestTypes({
+                            ids: nextOrder as Id<"quests">[],
+                            pointTypeId: pointType._id,
+                          }),
+                        `${pointType.name} quests reordered.`,
+                        { onError },
                       );
+                    }}
+                    renderItem={(quest) => {
+                      const pendingRequest = pendingRequestByQuestId.get(quest._id);
+                      const pointType = pointTypeById.get(quest.pointTypeId);
+                      const isBusy = actionBusyKey === String(quest._id);
 
                       return (
-                        <>
-                          <p className="text-[11px] font-black uppercase tracking-[0.18em] text-[var(--muted)]">
-                            Activity
-                          </p>
-                          <p
-                            className={`mt-2 font-display text-2xl ${
-                              activeNow ? "text-lime-700" : "text-[var(--ink)]"
-                            }`}
-                          >
-                            {activeNow ? "Playing Now" : "Not Playing"}
-                          </p>
-                          {lastUsageReport ? (
-                            <p className="mt-1 text-xs text-[var(--muted)]">
-                              {lastUsageReport}
-                            </p>
-                          ) : null}
-                        </>
+                        <SortableAdminCard
+                          compact
+                          disabled={isBusy}
+                          id={quest._id}
+                          key={quest._id}
+                          onClick={() => {
+                            setActionConfirm({
+                              id: quest._id,
+                              kind: "quest",
+                              label: quest.name,
+                              pointLabel: pointType?.name ?? "points",
+                              points: quest.rewardPoints,
+                              submitLabel: "Confirm",
+                              title: pendingRequest
+                                ? `Approve "${quest.name}"?`
+                                : `Complete "${quest.name}"?`,
+                            });
+                          }}
+                        >
+                          <div className="space-y-2">
+                            <div className="flex items-start justify-between gap-3">
+                              <p className="min-w-0 flex-1 break-words font-display text-2xl leading-tight text-[var(--ink)]">
+                                <span>{quest.name}</span>
+                                <span className="px-2 text-[var(--muted)]/80">•</span>
+                                <span className="text-[var(--ink)]/78">{quest.rewardPoints}</span>
+                              </p>
+                              <AdminCardMenu
+                                label={quest.name}
+                                onDelete={() =>
+                                  setDeleteDialog({
+                                    kind: "quest",
+                                    id: quest._id,
+                                    label: quest.name,
+                                  })
+                                }
+                                onEdit={() => openEditModal({ tab: "quests", id: quest._id })}
+                              />
+                            </div>
+                            {pendingRequest ? (
+                              <p className="text-sm font-semibold text-[var(--muted)]">
+                                Pending request
+                              </p>
+                            ) : null}
+                          </div>
+                        </SortableAdminCard>
                       );
-                    })()}
-                  </div>
-                  <AdminSummaryField
-                    label="Base Daily"
-                    value={`${policy.baseDailyMinutes} min`}
+                    }}
+                    sensors={sortSensors}
+                    title={pointType.name}
                   />
-                  <AdminSummaryField
-                    label="Extension Ticket"
-                    value={
-                      extensionTicket
-                        ? `${extensionTicket.costPoints} pts / +${extensionTicket.grantedMinutes ?? 15} min`
-                        : "Not set"
-                    }
+                ))}
+              </div>
+            ) : (
+              <EmptyState
+                body="Try a different search term."
+                title="No quests found"
+              />
+            )}
+          </section>
+        ) : null}
+
+        {activeSection === "tickets" ? (
+          <section className="space-y-6">
+            <SectionSearchField
+              onChange={setTicketSearch}
+              placeholder="Search"
+              value={ticketSearch}
+            />
+
+            {orderedPointTypes.length === 0 ? (
+              <EmptyState
+                body="Add a point type first, then tickets can live inside each category."
+                title="No point types yet"
+              />
+            ) : orderedTickets.length === 0 ? (
+              <EmptyState
+                body="Create a ticket to start spending rewards from this screen."
+                title="No tickets yet"
+              />
+            ) : ticketGroups.length > 0 ? (
+              <div className="space-y-8">
+                {ticketGroups.map(({ items, pointType }) => (
+                  <PointTypeGroupedSortableSection
+                    emptyLabel={`No tickets in ${pointType.name} yet.`}
+                    items={items}
+                    key={pointType._id}
+                    onReorder={(nextOrder, onError) => {
+                      void wrapAction(
+                        () =>
+                          reorderTickets({
+                            ids: nextOrder as Id<"tickets">[],
+                            pointTypeId: pointType._id,
+                          }),
+                        `${pointType.name} tickets reordered.`,
+                        { onError },
+                      );
+                    }}
+                    renderItem={(ticket) => {
+                      const pointType = pointTypeById.get(ticket.pointTypeId);
+                      const pointBalance = pointType?.balance ?? 0;
+                      const pointsNeeded = Math.max(ticket.costPoints - pointBalance, 0);
+                      const isBusy = actionBusyKey === String(ticket._id);
+
+                      return (
+                        <SortableAdminCard
+                          compact
+                          disabled={pointsNeeded > 0 || isBusy}
+                          id={ticket._id}
+                          key={ticket._id}
+                          onClick={
+                            pointsNeeded > 0
+                              ? undefined
+                              : () => {
+                                  setActionConfirm({
+                                    id: ticket._id,
+                                    kind: "ticket",
+                                    label: ticket.name,
+                                    pointLabel: pointType?.name ?? "points",
+                                    points: ticket.costPoints,
+                                    submitLabel: "Confirm",
+                                    title: `Use "${ticket.name}"?`,
+                                  });
+                                }
+                          }
+                        >
+                          <div className="space-y-2">
+                            <div className="flex items-start justify-between gap-3">
+                              <p className="min-w-0 flex-1 break-words font-display text-2xl leading-tight text-[var(--ink)]">
+                                <span>{ticket.name}</span>
+                                <span className="px-2 text-[var(--muted)]/80">•</span>
+                                <span className="text-[var(--ink)]/78">{ticket.costPoints}</span>
+                              </p>
+                              <AdminCardMenu
+                                label={ticket.name}
+                                onDelete={() =>
+                                  setDeleteDialog({
+                                    kind: "ticket",
+                                    id: ticket._id,
+                                    label: ticket.name,
+                                  })
+                                }
+                                onEdit={() => openEditModal({ tab: "tickets", id: ticket._id })}
+                              />
+                            </div>
+                            {pointsNeeded > 0 ? (
+                              <p className="text-sm font-semibold text-[var(--muted)]">
+                                Need {pointsNeeded} more {pointType?.name ?? "points"} pts
+                              </p>
+                            ) : null}
+                          </div>
+                        </SortableAdminCard>
+                      );
+                    }}
+                    sensors={sortSensors}
+                    title={pointType.name}
                   />
-                </div>
-
-                <div className="flex flex-wrap gap-3">
-                  <Button
-                    color="paper"
-                    disabled={!extensionTicket}
-                    onClick={() =>
-                      setManualGrantDialog({
-                        displayName: policy.displayName,
-                        target: policy.target,
-                      })
-                    }
-                    type="button"
-                  >
-                    Add {MANUAL_SCREEN_TIME_MINUTES} Min
-                  </Button>
-                </div>
-                {!extensionTicket ? (
-                  <p className="text-sm font-semibold text-[var(--muted)]">
-                    Open Edit and save the screen time settings to recreate its extension ticket.
-                  </p>
-                ) : null}
-              </Card>
-            );
-          })}
-          </div>
+                ))}
+              </div>
+            ) : (
+              <EmptyState
+                body="Try a different search term."
+                title="No tickets found"
+              />
+            )}
+          </section>
         ) : null}
 
-        {isHomeView ? (
-          <FloatingCreateButton
-            label="Add quest request"
-            onClick={openRequestComposer}
-          />
+        {activeSection === "pointTypes" ? (
+          childPointsData ? (
+            <PointsOverviewSection
+              compactHistory
+              mobileTwoColumns
+              pointTypes={childPointsData.pointTypes}
+              recentHistory={childPointsData.recentHistory}
+              showChartLabel={false}
+              showHeading={false}
+            />
+          ) : (
+            <LoadingPanel label="Loading points..." />
+          )
         ) : null}
 
-        {!isHomeView && createModalTab ? (
-          <FloatingCreateButton
-            label={getCreateModalLabel(createModalTab)}
-            onClick={openCreateModal}
-          />
+        {activeSection === "screen" ? (
+          <section className="space-y-6">
+            {data.screenTimePolicies.length > 0 ? (
+              <div className="space-y-4">
+                {data.screenTimePolicies.map((policy) => {
+                  return (
+                    <Card
+                      as="section"
+                      className="space-y-5 p-5"
+                      key={policy._id}
+                      tone="paper"
+                    >
+                      <div className="flex items-start justify-between gap-3">
+                        <div>
+                          <p className="font-display text-3xl text-[var(--ink)]">
+                            {screenTargetLabel(policy.target)}
+                          </p>
+                        </div>
+                        <button
+                          aria-label={`Edit ${policy.displayName}`}
+                          className="ui-hover-text inline-flex shrink-0 items-center justify-center text-[var(--muted)]"
+                          onClick={() => openEditModal({ tab: "screen", id: policy._id })}
+                          type="button"
+                        >
+                          <MoreHorizontal aria-hidden="true" className="size-6" strokeWidth={2.25} />
+                        </button>
+                      </div>
+
+                      <p className="font-display text-5xl leading-none text-[var(--ink)]">
+                        {formatScreenTimeProgress(
+                          policy.activeUsedSeconds,
+                          policy.baseDailyMinutes,
+                          policy.extraGrantedMinutes,
+                        )}
+                      </p>
+
+                      <div className="flex flex-wrap gap-3">
+                        <Button
+                          color="paper"
+                          onClick={() =>
+                            setManualGrantDialog({
+                              displayName: policy.displayName,
+                              target: policy.target,
+                            })
+                          }
+                          type="button"
+                        >
+                          Add {MANUAL_SCREEN_TIME_MINUTES} Min
+                        </Button>
+                      </div>
+                    </Card>
+                  );
+                })}
+              </div>
+            ) : (
+              <EmptyState
+                body="Screen time controls will show up here once they are configured."
+                title="No screen time targets yet"
+              />
+            )}
+          </section>
         ) : null}
 
-        {isRequestComposerOpen ? (
-          <ParentRequestComposerModal
-            completedOneTimeQuestNames={quickAddCompletedOneTimeQuestNames}
-            completedQuestIds={quickAddCompletedQuestIds}
-            isOneTimeQuestExpanded={isOneTimeQuestExpanded}
-            onClose={closeRequestComposer}
-            onCloseOneTimeQuest={() => setIsOneTimeQuestExpanded(false)}
-            onOpenOneTimeQuest={() => setIsOneTimeQuestExpanded(true)}
-            onSearchChange={setQuestSearch}
-            onSubmitOneTimeQuest={handleOneTimeQuestRequestSubmit}
-            onSubmitQuest={handleRequestQuestSubmit}
-            pointTypeOptions={pointTypeOptions}
-            questGroups={filteredRequestQuestGroups}
-            questSearch={questSearch}
-            requestBusyKey={requestBusyKey}
-            totalQuestCount={orderedQuests.length}
-          />
-        ) : null}
-
-        {createModalTab && isCreateModalOpen ? (
+        {createModalTab ? (
           <ItemEditorModal
             createTab={createModalTab}
             defaultPointTypeId={defaultPointTypeId}
             mode="create"
-            onClose={() => setIsCreateModalOpen(false)}
+            onClose={() => setCreateModalTab(null)}
             onPointTypeSubmit={(event) => handlePointTypeSubmit(event)}
             pointTypeOptions={pointTypeOptions}
             onQuestSubmit={(event) => handleQuestSubmit(event)}
@@ -1135,6 +896,22 @@ export function ParentPage({ view }: { view: ParentView }) {
             onConfirm={handleDeleteConfirm}
           />
         ) : null}
+
+        {actionConfirm ? (
+          <ConfirmActionDialog
+            busy={actionBusyKey === String(actionConfirm.id)}
+            item={actionConfirm}
+            onClose={() => setActionConfirm(null)}
+            onConfirm={handleActionConfirm}
+          />
+        ) : null}
+
+        {floatingCreateTab ? (
+          <FloatingCreateButton
+            label={floatingCreateTab === "quests" ? "New Quest" : "New Ticket"}
+            onClick={() => openCreateModal(floatingCreateTab)}
+          />
+        ) : null}
       </div>
     </ShellFrame>
   );
@@ -1204,10 +981,16 @@ function PointTypeGroupedSortableSection<T extends { _id: string }>({
 
 function SortableAdminCard({
   children,
+  compact = false,
+  disabled = false,
   id,
+  onClick,
 }: {
   children: ReactNode;
+  compact?: boolean;
+  disabled?: boolean;
   id: string;
+  onClick?: () => void;
 }) {
   const {
     attributes,
@@ -1221,14 +1004,35 @@ function SortableAdminCard({
     transform: CSS.Transform.toString(transform),
     transition,
   };
+  const isClickable = typeof onClick === "function" && !disabled;
+
+  function handleCardClick(event: ReactMouseEvent<HTMLElement>) {
+    if (!onClick) {
+      return;
+    }
+
+    if (
+      event.target instanceof Element &&
+      event.target.closest("[data-admin-card-menu='true']")
+    ) {
+      return;
+    }
+
+    onClick();
+  }
 
   return (
     <div ref={setNodeRef} style={style}>
       <Card
         as="section"
-        className={`touch-pan-y cursor-grab select-none p-5 transition duration-150 active:cursor-grabbing ${
-          isDragging ? "scale-[0.985] opacity-60" : "opacity-100"
-        }`}
+        className={cn(
+          "touch-pan-y select-none transition duration-150",
+          compact ? "px-5 py-4" : "p-5",
+          "md:cursor-grab md:active:cursor-grabbing",
+          isClickable ? "cursor-pointer" : "cursor-default",
+          disabled ? "opacity-75" : isDragging ? "scale-[0.985] opacity-60" : "opacity-100",
+        )}
+        onClick={isClickable ? handleCardClick : undefined}
         tone="paper"
         {...attributes}
         {...listeners}
@@ -1260,6 +1064,7 @@ function AdminCardMenu({
         <button
           aria-label={`Open actions for ${label}`}
           className="ui-hover-text inline-flex shrink-0 items-center justify-center text-[var(--muted)]"
+          data-admin-card-menu="true"
           onClick={stopMenuEvent}
           onPointerDown={stopMenuEvent}
           type="button"
@@ -1267,7 +1072,11 @@ function AdminCardMenu({
           <MoreHorizontal aria-hidden="true" className="size-6" strokeWidth={2.25} />
         </button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" onCloseAutoFocus={(event) => event.preventDefault()}>
+      <DropdownMenuContent
+        align="end"
+        data-admin-card-menu="true"
+        onCloseAutoFocus={(event) => event.preventDefault()}
+      >
         <DropdownMenuItem
           onSelect={(event) => {
             event.preventDefault();
@@ -1292,62 +1101,37 @@ function AdminCardMenu({
   );
 }
 
-function AdminSummaryField({
-  label,
-  value,
+function ParentSectionTabs({
+  activeSection,
+  onSelect,
 }: {
-  label: string;
-  value: string;
+  activeSection: ParentSection;
+  onSelect: (section: ParentSection) => void;
 }) {
-  return (
-    <div className="rounded-[1.35rem] border border-[rgba(61,64,91,0.12)] bg-white/72 px-4 py-3 shadow-[inset_0_1px_0_rgba(255,255,255,0.55)]">
-      <p className="text-[11px] font-black uppercase tracking-[0.18em] text-[var(--muted)]">
-        {label}
-      </p>
-      <p className="mt-2 font-display text-2xl text-[var(--ink)]">{value}</p>
-    </div>
-  );
-}
-
-function ParentSettingsTabs({
-  currentView,
-  onBack,
-  onNavigate,
-}: {
-  currentView: SettingsView;
-  onBack: () => void;
-  onNavigate: (pathname: string) => void;
-}) {
-  const items: SettingsView[] = ["quests", "tickets", "pointTypes", "screen"];
+  const items: Array<{ label: string; value: ParentSection }> = [
+    { label: "Quest", value: "quests" },
+    { label: "Tickets", value: "tickets" },
+    { label: "Points", value: "pointTypes" },
+    { label: "Screen", value: "screen" },
+  ];
 
   return (
-    <div className="grid grid-cols-[auto_repeat(4,minmax(0,1fr))] items-center gap-2 sm:gap-3">
-      <Button
-        aria-label="Back"
-        className="size-10 shrink-0"
-        color="paper"
-        iconOnly
-        onClick={onBack}
-        size="sm"
-        type="button"
-      >
-        <ArrowLeft aria-hidden="true" className="ui-button__icon" />
-      </Button>
+    <div className="grid grid-cols-4 gap-2">
       {items.map((item) => (
         <Button
           className={cn(
             "min-w-0 w-full",
-            "[&_.ui-button__surface]:px-1.5 [&_.ui-button__surface]:text-[0.72rem]",
-            "sm:[&_.ui-button__surface]:px-4 sm:[&_.ui-button__surface]:text-[0.875rem]",
+            "[&_.ui-button__surface]:px-1.5 [&_.ui-button__surface]:text-[0.74rem]",
+            "sm:[&_.ui-button__surface]:px-4 sm:[&_.ui-button__surface]:text-[0.9rem]",
           )}
-          color={currentView === item ? "gold" : "paper"}
-          key={item}
-          onClick={() => onNavigate(getParentSettingsPath(item))}
-          pressed={currentView === item}
+          color={activeSection === item.value ? "gold" : "paper"}
+          key={item.value}
+          onClick={() => onSelect(item.value)}
+          pressed={activeSection === item.value}
           size="sm"
           type="button"
         >
-          <span className="truncate">{getParentSettingsLabel(item)}</span>
+          <span className="truncate">{item.label}</span>
         </Button>
       ))}
     </div>
@@ -1381,227 +1165,53 @@ function FloatingCreateButton({
   );
 }
 
-function ParentRequestComposerModal({
-  completedOneTimeQuestNames,
-  completedQuestIds,
-  isOneTimeQuestExpanded,
-  onClose,
-  onCloseOneTimeQuest,
-  onOpenOneTimeQuest,
-  onSearchChange,
-  onSubmitOneTimeQuest,
-  onSubmitQuest,
-  pointTypeOptions,
-  questGroups,
-  questSearch,
-  requestBusyKey,
-  totalQuestCount,
+function ParentSectionHeader({
+  action,
+  description,
+  title,
 }: {
-  completedOneTimeQuestNames: string[];
-  completedQuestIds: string[];
-  isOneTimeQuestExpanded: boolean;
-  onClose: () => void;
-  onCloseOneTimeQuest: () => void;
-  onOpenOneTimeQuest: () => void;
-  onSearchChange: (value: string) => void;
-  onSubmitOneTimeQuest: (event: FormEvent<HTMLFormElement>) => Promise<void>;
-  onSubmitQuest: (questId: Id<"quests">) => Promise<void>;
-  pointTypeOptions: FormSelectOption[];
-  questGroups: ParentRequestQuestGroup[];
-  questSearch: string;
-  requestBusyKey: string | null;
-  totalQuestCount: number;
+  action?: ReactNode;
+  description?: string;
+  title: string;
 }) {
-  const canCreateOneTimeQuest = pointTypeOptions.length > 0;
-  const hasActiveSearch = questSearch.trim().length > 0;
-  const trimmedQuestSearch = questSearch.trim();
-  const normalizedQuestSearch = normalizeQuickAddName(trimmedQuestSearch);
-  const didAddMatchingOneTimeQuest =
-    normalizedQuestSearch.length > 0 &&
-    completedOneTimeQuestNames.includes(normalizedQuestSearch);
-
   return (
-    <Dialog open onOpenChange={(isOpen) => {
-      if (!isOpen) {
-        onClose();
-      }
-    }}>
-      <DialogContent
-        aria-describedby={undefined}
-        className="top-[7vh] max-h-[86vh] max-w-6xl p-0 sm:p-0"
-      >
-        <div className="flex max-h-[86vh] flex-col">
-          <DialogHeader className="mb-0 border-b border-[var(--line)] px-5 py-5 sm:px-6 sm:py-6">
-            <DialogTitle>Quick Add</DialogTitle>
-
-            <div className="mt-5">
-              <div className="relative">
-                <Search
-                  aria-hidden="true"
-                  className="pointer-events-none absolute left-4 top-1/2 size-4 -translate-y-1/2 text-[var(--muted)]"
-                />
-                <Input
-                  className="pl-11"
-                  onChange={(event) => onSearchChange(event.target.value)}
-                  placeholder="Search"
-                  type="search"
-                  value={questSearch}
-                />
-              </div>
-            </div>
-
-            <Button
-              className="mt-4 w-full gap-2"
-              color={isOneTimeQuestExpanded && !didAddMatchingOneTimeQuest ? "gold" : "paper"}
-              disabled={!canCreateOneTimeQuest || didAddMatchingOneTimeQuest}
-              onClick={onOpenOneTimeQuest}
-              loading={requestBusyKey === "one-time"}
-              type="button"
-            >
-              <Plus aria-hidden="true" className="size-4" />
-              {didAddMatchingOneTimeQuest
-                ? "Added"
-                : trimmedQuestSearch
-                  ? `Add "${trimmedQuestSearch}"`
-                  : "One-Time Quest"}
-            </Button>
-
-            {!canCreateOneTimeQuest ? (
-              <p className="mt-3 text-sm font-semibold text-[var(--muted)]">
-                Add a point type first, then you can create a one-time quest.
-              </p>
-            ) : null}
-          </DialogHeader>
-
-          <div className="min-h-0 flex-1 overflow-y-auto px-5 py-5 sm:px-6 sm:py-6">
-            {questGroups.length > 0 ? (
-              <div className="space-y-6">
-                {questGroups.map((group) => (
-                  <section className="space-y-3" key={group.pointType._id}>
-                    <div className="px-1">
-                      <h3 className="font-display text-3xl text-[var(--ink)]">
-                        {group.pointType.name}
-                      </h3>
-                    </div>
-
-                    <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-                      {group.items.map((quest) => (
-                        <QuestCard
-                          actionDisabled={completedQuestIds.includes(String(quest._id))}
-                          actionLabel={
-                            completedQuestIds.includes(String(quest._id)) ? "Added" : "Add"
-                          }
-                          actionLoading={requestBusyKey === quest._id}
-                          key={quest._id}
-                          onAction={() => {
-                            void onSubmitQuest(quest._id);
-                          }}
-                          rewardPoints={quest.rewardPoints}
-                          tintColor={quest.tintColor}
-                          tintSeed={String(quest._id)}
-                          title={quest.name}
-                        />
-                      ))}
-                    </div>
-                  </section>
-                ))}
-              </div>
-            ) : totalQuestCount > 0 ? (
-              <EmptyState
-                body={hasActiveSearch ? undefined : "There are no saved quests ready to add yet."}
-                title={hasActiveSearch ? "No results" : "No saved quests yet"}
-              />
-            ) : (
-              <EmptyState
-                body="Create quests in Settings, or use the one-time quest option above."
-                title="No saved quests yet"
-              />
-            )}
-          </div>
-        </div>
-      </DialogContent>
-      {isOneTimeQuestExpanded ? (
-        <OneTimeQuestDetailsModal
-          defaultName={trimmedQuestSearch || undefined}
-          defaultPointTypeId={pointTypeOptions[0]?.value}
-          onClose={onCloseOneTimeQuest}
-          onSubmit={onSubmitOneTimeQuest}
-          pointTypeOptions={pointTypeOptions}
-          requestBusyKey={requestBusyKey}
-        />
-      ) : null}
-    </Dialog>
+    <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
+      <div>
+        <h2 className="font-display text-4xl leading-[0.95] text-[var(--ink)]">{title}</h2>
+        {description ? (
+          <p className="mt-2 text-sm font-semibold leading-6 text-[var(--muted)]">
+            {description}
+          </p>
+        ) : null}
+      </div>
+      {action ? <div className="shrink-0">{action}</div> : null}
+    </div>
   );
 }
 
-function normalizeQuickAddName(name: string) {
-  return name.trim().toLowerCase();
-}
-
-function OneTimeQuestDetailsModal({
-  defaultName,
-  defaultPointTypeId,
-  onClose,
-  onSubmit,
-  pointTypeOptions,
-  requestBusyKey,
+function SectionSearchField({
+  onChange,
+  placeholder,
+  value,
 }: {
-  defaultName?: string;
-  defaultPointTypeId?: string;
-  onClose: () => void;
-  onSubmit: (event: FormEvent<HTMLFormElement>) => Promise<void>;
-  pointTypeOptions: FormSelectOption[];
-  requestBusyKey: string | null;
+  onChange: (value: string) => void;
+  placeholder: string;
+  value: string;
 }) {
   return (
-    <Dialog open onOpenChange={(isOpen) => {
-      if (!isOpen) {
-        onClose();
-      }
-    }}>
-      <DialogContent aria-describedby={undefined} className="max-w-lg">
-        <DialogHeader>
-          <DialogTitle>One-Time Quest</DialogTitle>
-        </DialogHeader>
-
-        <form className="grid grid-cols-2 gap-4 md:grid-cols-4" onSubmit={onSubmit}>
-          <AdminInputField
-            autoFocus
-            className="col-span-2 md:col-span-2"
-            defaultValue={defaultName}
-            key={`one-time-name-${defaultName || "empty"}`}
-            label="Name"
-            name="name"
-            placeholder="Cleaned up the playroom"
-            required
-          />
-          <AdminSelectField
-            className="col-span-2 md:col-span-1"
-            defaultValue={defaultPointTypeId}
-            label="Point Type"
-            name="pointTypeId"
-            options={pointTypeOptions}
-            placeholder="Add a point type first"
-          />
-          <AdminInputField
-            defaultValue={DEFAULT_ONE_TIME_QUEST_REWARD}
-            label="Reward"
-            min="1"
-            name="rewardPoints"
-            required
-            type="number"
-          />
-          <div className="col-span-2 flex gap-3 md:col-span-4 md:justify-end">
-            <Button color="paper" onClick={onClose} type="button">
-              Cancel
-            </Button>
-            <Button loading={requestBusyKey === "one-time"} type="submit">
-              Submit
-            </Button>
-          </div>
-        </form>
-      </DialogContent>
-    </Dialog>
+    <div className="relative max-w-xl">
+      <Search
+        aria-hidden="true"
+        className="pointer-events-none absolute left-4 top-1/2 size-4 -translate-y-1/2 text-[var(--muted)]"
+      />
+      <Input
+        className="pl-11"
+        onChange={(event) => onChange(event.target.value)}
+        placeholder={placeholder}
+        type="search"
+        value={value}
+      />
+    </div>
   );
 }
 
@@ -1666,7 +1276,7 @@ function ItemEditorModal({
                 placeholder="Chores"
                 required
               />
-              <div className="flex gap-3 pt-2 md:justify-end">
+              <div className="flex justify-end gap-3 pt-2">
                 <Button color="paper" onClick={onClose} type="button">
                   Cancel
                 </Button>
@@ -1708,7 +1318,7 @@ function ItemEditorModal({
                   Add a point type first, then you can create quests.
                 </p>
               ) : null}
-              <div className="col-span-2 flex gap-3 pt-2 md:col-span-4 md:justify-end">
+              <div className="col-span-2 flex justify-end gap-3 pt-2 md:col-span-4">
                 <Button color="paper" onClick={onClose} type="button">
                   Cancel
                 </Button>
@@ -1752,7 +1362,7 @@ function ItemEditorModal({
                   Add a point type first, then you can create tickets.
                 </p>
               ) : null}
-              <div className="col-span-2 flex gap-3 pt-2 md:col-span-4 md:justify-end">
+              <div className="col-span-2 flex justify-end gap-3 pt-2 md:col-span-4">
                 <Button color="paper" onClick={onClose} type="button">
                   Cancel
                 </Button>
@@ -1817,7 +1427,7 @@ function ScreenTimeEditorModal({
             type="number"
           />
 
-          <div className="col-span-2 flex gap-3 pt-2 md:col-span-3 md:justify-end">
+          <div className="col-span-2 flex justify-end gap-3 pt-2 md:col-span-3">
             <Button color="paper" onClick={onClose} type="button">
               Cancel
             </Button>
@@ -1855,7 +1465,7 @@ function ManualScreenTimeGrantModal({
             This adds {minutes} extra minutes to {displayName} for today without
             spending any points.
           </p>
-          <div className="flex gap-3 md:justify-end">
+          <div className="flex justify-end gap-3">
             <Button color="paper" onClick={onClose} type="button">
               Cancel
             </Button>
@@ -1906,7 +1516,7 @@ function DeleteItemDialog({
           <p className="text-sm font-semibold leading-6 text-[var(--muted)]">
             {description}
           </p>
-          <div className="flex gap-3 md:justify-end">
+          <div className="flex justify-end gap-3">
             <Button color="paper" onClick={onClose} type="button">
               Cancel
             </Button>
@@ -1918,6 +1528,57 @@ function DeleteItemDialog({
               type="button"
             >
               Delete Forever
+            </Button>
+          </div>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function ConfirmActionDialog({
+  busy,
+  item,
+  onClose,
+  onConfirm,
+}: {
+  busy: boolean;
+  item: ActionConfirmState;
+  onClose: () => void;
+  onConfirm: () => Promise<void>;
+}) {
+  const pointsLabel = `${item.points} ${item.pointLabel} point${item.points === 1 ? "" : "s"}`;
+  const body =
+    item.kind === "quest"
+      ? `This will award ${pointsLabel} for ${item.label}.`
+      : `This will spend ${pointsLabel} for ${item.label}.`;
+
+  return (
+    <Dialog open onOpenChange={(isOpen) => {
+      if (!isOpen && !busy) {
+        onClose();
+      }
+    }}>
+      <DialogContent aria-describedby={undefined} className="max-w-md">
+        <DialogHeader className="mb-4">
+          <DialogTitle>{item.title}</DialogTitle>
+        </DialogHeader>
+        <div className="space-y-5">
+          <p className="text-sm font-semibold leading-6 text-[var(--muted)]">
+            {body}
+          </p>
+          <div className="flex justify-end gap-3">
+            <Button color="paper" disabled={busy} onClick={onClose} type="button">
+              Cancel
+            </Button>
+            <Button
+              loading={busy}
+              onClick={() => {
+                void onConfirm();
+              }}
+              type="button"
+            >
+              {item.submitLabel}
             </Button>
           </div>
         </div>
@@ -2146,6 +1807,34 @@ function haveSameIds<T extends string>(left: T[], right: T[]) {
   return left.every((value) => rightIdSet.has(value));
 }
 
+function groupItemsByPointType<
+  TPointType extends { _id: Id<"pointTypes">; name: string },
+  TItem extends { _id: string; name: string; pointTypeId: Id<"pointTypes"> },
+>(
+  pointTypes: TPointType[],
+  items: TItem[],
+  search: string,
+) {
+  const normalizedSearch = search.trim().toLowerCase();
+
+  return pointTypes
+    .map((pointType) => {
+      const groupedItems = items
+        .filter((item) => item.pointTypeId === pointType._id)
+        .filter(
+          (item) =>
+            normalizedSearch.length === 0 ||
+            item.name.toLowerCase().includes(normalizedSearch),
+        );
+
+      return {
+        items: groupedItems,
+        pointType,
+      };
+    })
+    .filter((group) => normalizedSearch.length === 0 || group.items.length > 0);
+}
+
 function readString(formData: FormData, key: string) {
   return String(formData.get(key) ?? "").trim();
 }
@@ -2156,46 +1845,6 @@ function readNumber(formData: FormData, key: string) {
 
 function getScreenTimeExtensionTicketName(target: "youtube" | "geometry_dash") {
   return `More ${screenTargetLabel(target)} Time`;
-}
-
-function getCreateModalTab(view: ParentView): CreateModalTab | null {
-  if (view === "pointTypes" || view === "quests" || view === "tickets") {
-    return view;
-  }
-
-  return null;
-}
-
-function getParentSettingsPath(view: SettingsView) {
-  if (view === "pointTypes") {
-    return "/parent/points";
-  }
-
-  if (view === "quests") {
-    return "/parent/quests";
-  }
-
-  if (view === "tickets") {
-    return "/parent/tickets";
-  }
-
-  return "/parent/screen";
-}
-
-function getParentSettingsLabel(view: SettingsView) {
-  if (view === "quests") {
-    return "Quest";
-  }
-
-  if (view === "tickets") {
-    return "Tickets";
-  }
-
-  if (view === "pointTypes") {
-    return "Points";
-  }
-
-  return "Screen";
 }
 
 function getItemEditorTitle(
@@ -2242,49 +1891,6 @@ function getItemEditorSubmitLabel(
   return "Create Ticket";
 }
 
-function getCreateModalLabel(tab: CreateModalTab) {
-  if (tab === "pointTypes") {
-    return "Add point type";
-  }
-
-  if (tab === "quests") {
-    return "Add quest";
-  }
-
-  return "Add ticket";
-}
-
 function formatDeleteCount(count: number, noun: string) {
   return `${count} ${noun}${count === 1 ? "" : "s"}`;
-}
-
-function isScreenTimeActiveNow(
-  lastUsageReportedAt: number | null | undefined,
-  now: number,
-) {
-  return (
-    typeof lastUsageReportedAt === "number" &&
-    now - lastUsageReportedAt <= ACTIVE_NOW_THRESHOLD_MS
-  );
-}
-
-function formatLastUsageReport(
-  lastUsageReportedAt: number | null | undefined,
-  now: number,
-) {
-  if (typeof lastUsageReportedAt !== "number") {
-    return "No usage report yet.";
-  }
-
-  const ageMs = Math.max(0, now - lastUsageReportedAt);
-  if (ageMs < 5_000) {
-    return "Last report just now.";
-  }
-
-  if (ageMs < 60_000) {
-    return `Last report ${Math.round(ageMs / 1_000)}s ago.`;
-  }
-
-  const minutes = Math.floor(ageMs / 60_000);
-  return `Last report ${minutes}m ago.`;
 }

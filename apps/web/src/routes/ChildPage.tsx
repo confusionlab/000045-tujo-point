@@ -2,8 +2,8 @@ import { useMutation, useQuery } from "convex/react";
 import { useMemo, useState, type ReactNode } from "react";
 import { api } from "@convex/_generated/api";
 import type { Id } from "@convex/_generated/dataModel";
+import { PointsOverviewSection } from "@/components/PointsOverviewSection";
 import { TicketCard } from "@/components/TicketCard";
-import { ThirtyDayBarChart } from "@/components/ThirtyDayBarChart";
 import { QuestCard } from "@/components/QuestCard";
 import {
   SectionTabs,
@@ -18,16 +18,12 @@ import {
 } from "@/components/ui";
 import { PeekabooCat } from "@/components/PeekabooCat";
 import {
-  formatDelta,
   formatScreenTimeProgress,
   formatScreenTimeTicketName,
   formatTicketCostLabel,
-  formatTitleCase,
-  groupHistoryEntries,
   screenTargetLabel,
 } from "@/lib/formatters";
 import { createButtonThemeStyle, type ButtonThemeStyle } from "@/lib/buttonTheme";
-import { getHistoryEventTheme } from "@/lib/itemTintThemes";
 
 type ChildSection = "points" | "tickets" | "quests" | "screenTime";
 
@@ -77,11 +73,6 @@ export function ChildPage() {
       label: screenTargetLabel(entry.target),
     }));
   }, [data]);
-  const historyGroups = useMemo(
-    () => (data ? groupHistoryEntries(data.recentHistory) : []),
-    [data],
-  );
-
   async function handleTicketUse(ticketId: Id<"tickets">) {
     setBusyKey(ticketId);
     try {
@@ -159,83 +150,11 @@ export function ChildPage() {
       </div>
 
       {section === "points" ? (
-        <div className="flex min-h-0 flex-1 flex-col">
-          <SectionHeading title="Points" />
-
-          <div className="mt-6 min-h-0 flex-1 overflow-y-auto pb-2 pr-1">
-            <div className="space-y-6">
-              <div className="grid gap-4 md:grid-cols-2">
-                {data.pointTypes.map((pointType) => (
-                  <Card
-                    key={pointType._id}
-                    className="text-[var(--ink)]"
-                    padding="md"
-                    tone="paper"
-                  >
-                    <p className="text-xl font-black uppercase tracking-[0.15em]">
-                      {pointType.name}
-                    </p>
-                    <p className="mt-2 font-display text-6xl">{pointType.balance}</p>
-                    <ThirtyDayBarChart
-                      data={pointType.earningsLast30Days}
-                      themeKey={pointType.themeKey}
-                    />
-                  </Card>
-                ))}
-              </div>
-
-              <Card padding="md" tone="paper">
-                <h3 className="font-display text-3xl text-[var(--ink)]">History</h3>
-                <div className="mt-4 space-y-5">
-                  {data.recentHistory.length > 0 ? (
-                    historyGroups.map((group) => (
-                      <section className="space-y-3" key={group.heading}>
-                        <h4 className="font-display text-2xl text-[var(--ink)]">{group.heading}</h4>
-                        <div className="space-y-3">
-                          {group.items.map((entry) => {
-                            const historyTintTheme = getHistoryEventTheme(entry.deltaPoints);
-
-                            return (
-                              <Card
-                                className="item-tint-card flex flex-col gap-1 px-4 py-3 sm:flex-row sm:items-center sm:justify-between"
-                                key={entry._id}
-                                shadow="soft"
-                                style={historyTintTheme.cardStyle}
-                                tone="cream"
-                              >
-                                <div>
-                                  <p className="font-bold text-[var(--ink)]">{entry.sourceNameSnapshot}</p>
-                                  <p
-                                    className="text-sm font-black"
-                                    style={{ color: historyTintTheme.accent }}
-                                  >
-                                    {formatTitleCase(entry.pointTypeNameSnapshot)}
-                                  </p>
-                                </div>
-                                <p
-                                  className="font-display text-3xl"
-                                  style={{ color: historyTintTheme.accent }}
-                                >
-                                  {formatDelta(entry.deltaPoints)}
-                                </p>
-                              </Card>
-                            );
-                          })}
-                        </div>
-                      </section>
-                    ))
-                  ) : (
-                    <EmptyState
-                      body="Finish a quest or spend a ticket to start your history."
-                      shadow="soft"
-                      title="No history yet"
-                    />
-                  )}
-                </div>
-              </Card>
-            </div>
-          </div>
-        </div>
+        <PointsOverviewSection
+          pointTypes={data.pointTypes}
+          recentHistory={data.recentHistory}
+          scrollMode="panel"
+        />
       ) : null}
 
       {section === "tickets" ? (

@@ -2,6 +2,7 @@ import type { ThemeKey } from "@convex/constants";
 
 type ThirtyDayBarChartProps = {
   data: Array<{ dateKey: string; total: number }>;
+  showLabel?: boolean;
   themeKey: ThemeKey;
 };
 
@@ -50,6 +51,7 @@ const THEME_COLORS: Record<
 
 export function ThirtyDayBarChart({
   data,
+  showLabel = true,
   themeKey,
 }: ThirtyDayBarChartProps) {
   const palette = THEME_COLORS[themeKey];
@@ -60,13 +62,15 @@ export function ThirtyDayBarChart({
 
   return (
     <div className="mt-5">
-      <p className="text-[0.72rem] font-black tracking-[0.08em] text-[var(--muted)]">
-        Last 30 Days Earning
-      </p>
+      {showLabel ? (
+        <p className="text-[0.72rem] font-black tracking-[0.08em] text-[var(--muted)]">
+          Last 30 Days Earning
+        </p>
+      ) : null}
 
       <svg
         aria-label="Bar chart showing earned points over the last 30 days"
-        className="mt-2 block h-24 w-full"
+        className={`block h-24 w-full ${showLabel ? "mt-2" : "mt-0"}`}
         fill="none"
         preserveAspectRatio="none"
         viewBox={`0 0 ${CHART_WIDTH} ${CHART_HEIGHT}`}

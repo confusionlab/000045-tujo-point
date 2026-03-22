@@ -7,6 +7,9 @@ const Dialog = DialogPrimitive.Root;
 const DialogTrigger = DialogPrimitive.Trigger;
 const DialogPortal = DialogPrimitive.Portal;
 const DialogClose = DialogPrimitive.Close;
+const MOBILE_DIALOG_MEDIA_QUERY = "(max-width: 639px)";
+const MOBILE_DIALOG_VIEWPORT_INSET_PX = 12;
+const MOBILE_DIALOG_MIN_HEIGHT_PX = 240;
 
 const DialogOverlay = React.forwardRef<
   React.ElementRef<typeof DialogPrimitive.Overlay>,
@@ -23,25 +26,84 @@ const DialogOverlay = React.forwardRef<
 ));
 DialogOverlay.displayName = DialogPrimitive.Overlay.displayName;
 
+function useMobileDialogViewportStyle() {
+  const [style, setStyle] = React.useState<React.CSSProperties>();
+
+  React.useEffect(() => {
+    if (typeof window === "undefined") {
+      return;
+    }
+
+    const mediaQuery = window.matchMedia(MOBILE_DIALOG_MEDIA_QUERY);
+    const viewport = window.visualViewport;
+    if (!viewport) {
+      return;
+    }
+
+    const updateStyle = () => {
+      if (!mediaQuery.matches) {
+        setStyle(undefined);
+        return;
+      }
+
+      const top = Math.max(
+        MOBILE_DIALOG_VIEWPORT_INSET_PX,
+        viewport.offsetTop + MOBILE_DIALOG_VIEWPORT_INSET_PX,
+      );
+      const maxHeight = Math.max(
+        MOBILE_DIALOG_MIN_HEIGHT_PX,
+        viewport.height - MOBILE_DIALOG_VIEWPORT_INSET_PX * 2,
+      );
+
+      setStyle({
+        maxHeight: `${maxHeight}px`,
+        top: `${top}px`,
+      });
+    };
+
+    updateStyle();
+    viewport.addEventListener("resize", updateStyle);
+    viewport.addEventListener("scroll", updateStyle);
+    window.addEventListener("resize", updateStyle);
+
+    mediaQuery.addEventListener("change", updateStyle);
+
+    return () => {
+      viewport.removeEventListener("resize", updateStyle);
+      viewport.removeEventListener("scroll", updateStyle);
+      window.removeEventListener("resize", updateStyle);
+      mediaQuery.removeEventListener("change", updateStyle);
+    };
+  }, []);
+
+  return style;
+}
+
 const DialogContent = React.forwardRef<
   React.ElementRef<typeof DialogPrimitive.Content>,
   React.ComponentPropsWithoutRef<typeof DialogPrimitive.Content>
->(({ className, children, ...props }, ref) => (
-  <DialogPortal>
-    <DialogOverlay />
-    <DialogPrimitive.Content
-      ref={ref}
-      className={cn(
-        getCardClassName({ tone: "panel" }),
-        "fixed left-1/2 top-[14vh] z-50 w-[calc(100vw-2rem)] max-w-xl -translate-x-1/2 p-6 focus:outline-none sm:w-full sm:p-7",
-        className,
-      )}
-      {...props}
-    >
-      {children}
-    </DialogPrimitive.Content>
-  </DialogPortal>
-));
+>(({ className, children, style, ...props }, ref) => {
+  const mobileViewportStyle = useMobileDialogViewportStyle();
+
+  return (
+    <DialogPortal>
+      <DialogOverlay />
+      <DialogPrimitive.Content
+        ref={ref}
+        className={cn(
+          getCardClassName({ tone: "panel" }),
+          "fixed left-1/2 z-50 w-[calc(100vw-2rem)] max-w-xl -translate-x-1/2 overflow-y-auto overscroll-contain p-6 focus:outline-none sm:w-full sm:p-7",
+          "top-3 max-h-[calc(100dvh-1.5rem)] sm:top-[14vh] sm:max-h-[calc(100dvh-7rem)]",
+          className,
+        )}
+        style={{ ...style, ...mobileViewportStyle }}
+        {...props}
+      >
+        {children}
+      </DialogPrimitive.Content>
+    </DialogPortal>
+  );
+});
 DialogContent.displayName = DialogPrimitive.Content.displayName;
 
 function DialogHeader({
