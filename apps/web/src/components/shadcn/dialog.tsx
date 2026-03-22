@@ -10,6 +10,7 @@ const DialogClose = DialogPrimitive.Close;
 const MOBILE_DIALOG_MEDIA_QUERY = "(max-width: 639px)";
 const MOBILE_DIALOG_VIEWPORT_INSET_PX = 12;
 const MOBILE_DIALOG_MIN_HEIGHT_PX = 240;
+type DialogPlacement = "center" | "top";
 
 const DialogOverlay = React.forwardRef<
   React.ElementRef<typeof DialogPrimitive.Overlay>,
@@ -26,11 +27,12 @@ const DialogOverlay = React.forwardRef<
 ));
 DialogOverlay.displayName = DialogPrimitive.Overlay.displayName;
 
-function useMobileDialogViewportStyle() {
+function useMobileDialogViewportStyle(enabled: boolean) {
   const [style, setStyle] = React.useState<React.CSSProperties>();
 
   React.useEffect(() => {
-    if (typeof window === "undefined") {
+    if (typeof window === "undefined" || !enabled) {
+      setStyle(undefined);
       return;
     }
 
@@ -79,11 +81,15 @@ function useMobileDialogViewportStyle() {
   return style;
 }
 
+type DialogContentProps = React.ComponentPropsWithoutRef<typeof DialogPrimitive.Content> & {
+  placement?: DialogPlacement;
+};
+
 const DialogContent = React.forwardRef<
   React.ElementRef<typeof DialogPrimitive.Content>,
-  React.ComponentPropsWithoutRef<typeof DialogPrimitive.Content>
->(({ className, children, style, ...props }, ref) => {
-  const mobileViewportStyle = useMobileDialogViewportStyle();
+  DialogContentProps
+>(({ className, children, placement = "top", style, ...props }, ref) => {
+  const mobileViewportStyle = useMobileDialogViewportStyle(placement === "top");
 
   return (
     <DialogPortal>
@@ -93,7 +99,9 @@ const DialogContent = React.forwardRef<
         className={cn(
           getCardClassName({ tone: "panel" }),
           "fixed left-1/2 z-50 w-[calc(100vw-2rem)] max-w-xl -translate-x-1/2 overflow-y-auto overscroll-contain p-6 focus:outline-none sm:w-full sm:p-7",
-          "top-3 max-h-[calc(100dvh-1.5rem)] sm:top-[14vh] sm:max-h-[calc(100dvh-7rem)]",
+          placement === "center"
+            ? "top-1/2 -translate-y-1/2 max-h-[calc(100dvh-1.5rem)]"
+            : "top-3 max-h-[calc(100dvh-1.5rem)] sm:top-[14vh] sm:max-h-[calc(100dvh-7rem)]",
           className,
         )}
         style={{ ...style, ...mobileViewportStyle }}

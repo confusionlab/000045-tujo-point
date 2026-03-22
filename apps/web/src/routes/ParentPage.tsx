@@ -1553,7 +1553,7 @@ function ConfirmActionDialog({
         onClose();
       }
     }}>
-      <DialogContent aria-describedby={undefined} className="max-w-md">
+      <DialogContent aria-describedby={undefined} className="max-w-md" placement="center">
         <DialogHeader className="mb-4">
           <DialogTitle>{item.title}</DialogTitle>
         </DialogHeader>
