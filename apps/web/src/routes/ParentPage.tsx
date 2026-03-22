@@ -1061,21 +1061,13 @@ function AdminCardMenu({
         data-admin-card-menu="true"
         onCloseAutoFocus={(event) => event.preventDefault()}
       >
-        <DropdownMenuItem
-          onSelect={(event) => {
-            event.preventDefault();
-            onEdit();
-          }}
-        >
+        <DropdownMenuItem onSelect={onEdit}>
           Edit
         </DropdownMenuItem>
         {onDelete ? (
           <DropdownMenuItem
             className="text-rose-600 focus:bg-rose-50 focus:text-rose-700"
-            onSelect={(event) => {
-              event.preventDefault();
-              onDelete();
-            }}
+            onSelect={onDelete}
           >
             Delete
           </DropdownMenuItem>
