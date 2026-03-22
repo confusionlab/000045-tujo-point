@@ -420,7 +420,10 @@
         extraGrantedMinutes: 0,
         remainingSeconds: state.dailyState.baseDailyMinutes * 60
       });
+      state.dailyUsageRemainderMs = 0;
+      state.lastStateRefreshAt = 0;
       persistDailyState();
+      syncDailyLimitState({ resumePlayback: true });
     }
   }
 
@@ -455,9 +458,7 @@
     }
     state.dailyState = normalizedState;
     persistDailyState();
-    if (!isScreenTimeActive()) {
-      disableScreenTime();
-    }
+    syncDailyLimitState({ resumePlayback: true });
     updateTimerDisplay();
     updateGuideDiagnostics();
   }
@@ -1585,12 +1586,17 @@
 
   function restoreDailyLimitIfNeeded() {
     ensureDailyStateCurrent();
+    syncDailyLimitState({ resumePlayback: false });
+  }
+
+  function syncDailyLimitState(options = {}) {
+    const { resumePlayback = true } = options;
     if (!isScreenTimeActive()) {
       disableScreenTime({ resumePlayback: false });
       return;
     }
     if (state.dailyState.remainingSeconds > 0) {
-      closeDailyLimitOverlay({ resumePlayback: false });
+      closeDailyLimitOverlay({ resumePlayback });
       return;
     }
     if (state.video && !state.limitOverlayActive) {
