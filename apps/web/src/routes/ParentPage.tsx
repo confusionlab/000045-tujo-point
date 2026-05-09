@@ -1350,10 +1350,11 @@ function ScreenTimeEditorModal({
         </DialogHeader>
 
         <form className="grid gap-4" onSubmit={onSubmit}>
-          <div className="grid grid-cols-2 gap-3 md:grid-cols-7">
+          <div className="grid gap-3">
             {WEEKDAY_LIMIT_FIELDS.map((field, index) => (
               <AdminInputField
                 autoFocus={index === 0}
+                className="grid grid-cols-[5.5rem_minmax(0,1fr)] items-center gap-3 space-y-0"
                 defaultValue={policy.dailyMinutesByWeekday[field.key]}
                 key={field.key}
                 label={field.label}
