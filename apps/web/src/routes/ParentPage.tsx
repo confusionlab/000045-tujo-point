@@ -60,6 +60,15 @@ import { getUserFacingErrorMessage } from "@/lib/errors";
 import { cn } from "@/lib/utils";
 
 type CreateModalTab = "pointTypes" | "quests" | "tickets";
+type WeekdayKey =
+  | "monday"
+  | "tuesday"
+  | "wednesday"
+  | "thursday"
+  | "friday"
+  | "saturday"
+  | "sunday";
+type DailyMinutesByWeekday = Record<WeekdayKey, number>;
 type EditingItem =
   | { tab: "pointTypes"; id: Id<"pointTypes"> }
   | { tab: "quests"; id: Id<"quests"> }
@@ -96,6 +105,16 @@ type ActionConfirmState =
     };
 type ParentSection = "quests" | "tickets" | "pointTypes" | "screen";
 type ScreenTimeTarget = "youtube" | "geometry_dash";
+const WEEKDAY_LIMIT_FIELDS: Array<{ key: WeekdayKey; label: string }> = [
+  { key: "monday", label: "Mon" },
+  { key: "tuesday", label: "Tue" },
+  { key: "wednesday", label: "Wed" },
+  { key: "thursday", label: "Thu" },
+  { key: "friday", label: "Fri" },
+  { key: "saturday", label: "Sat" },
+  { key: "sunday", label: "Sun" },
+];
+
 type ParentScreenTimePolicy = {
   _id: Id<"screenTimePolicies">;
   target: ScreenTimeTarget;
@@ -103,6 +122,7 @@ type ParentScreenTimePolicy = {
   timezone: string;
   isActive: boolean;
   baseDailyMinutes: number;
+  dailyMinutesByWeekday: DailyMinutesByWeekday;
   activeUsedSeconds: number;
   extraGrantedMinutes: number;
   lastUsageReportedAt: number | null | undefined;
@@ -396,35 +416,15 @@ export function ParentPage() {
   ) {
     event.preventDefault();
     const formData = new FormData(event.currentTarget);
-    const extensionTicket = policy.extensionTicket;
-    const fallbackPointTypeId = extensionTicket?.pointTypeId ?? defaultPointTypeId;
-
-    if (!fallbackPointTypeId) {
-      if (typeof window !== "undefined") {
-        window.alert("Add a point type before editing screen time tickets.");
-      }
-      return;
-    }
 
     const didSucceed = await wrapAction(
       async () => {
         await updatePolicy({
           id: policy._id,
           displayName: policy.displayName,
-          baseDailyMinutes: readNumber(formData, "baseDailyMinutes"),
+          dailyMinutesByWeekday: readDailyMinutesByWeekday(formData, policy),
           timezone: policy.timezone,
           isActive: policy.isActive,
-        });
-
-        await saveTicket({
-          id: extensionTicket?._id,
-          name: extensionTicket?.name ?? getScreenTimeExtensionTicketName(policy.target),
-          pointTypeId: fallbackPointTypeId,
-          costPoints: readNumber(formData, "extensionCostPoints"),
-          ticketKind: "screen_time_extension",
-          screenTarget: policy.target,
-          grantedMinutes: readNumber(formData, "extensionGrantedMinutes"),
-          isActive: true,
         });
       },
       "Screen time settings updated.",
@@ -1338,8 +1338,6 @@ function ScreenTimeEditorModal({
   onSubmit: (event: FormEvent<HTMLFormElement>) => Promise<void>;
   policy: ParentScreenTimePolicy;
 }) {
-  const extensionTicket = policy.extensionTicket;
-
   return (
     <Dialog open onOpenChange={(isOpen) => {
       if (!isOpen) {
@@ -1351,34 +1349,23 @@ function ScreenTimeEditorModal({
           <DialogTitle>Edit {screenTargetLabel(policy.target)} Screen Time</DialogTitle>
         </DialogHeader>
 
-        <form className="grid grid-cols-2 gap-4 md:grid-cols-3" onSubmit={onSubmit}>
-          <AdminInputField
-            autoFocus
-            defaultValue={policy.baseDailyMinutes}
-            label="Base Daily Minutes"
-            min="1"
-            name="baseDailyMinutes"
-            required
-            type="number"
-          />
-          <AdminInputField
-            defaultValue={extensionTicket?.costPoints ?? 5}
-            label="Extension Cost"
-            min="1"
-            name="extensionCostPoints"
-            required
-            type="number"
-          />
-          <AdminInputField
-            defaultValue={extensionTicket?.grantedMinutes ?? 15}
-            label="Grant Minutes"
-            min="1"
-            name="extensionGrantedMinutes"
-            required
-            type="number"
-          />
+        <form className="grid gap-4" onSubmit={onSubmit}>
+          <div className="grid grid-cols-2 gap-3 md:grid-cols-7">
+            {WEEKDAY_LIMIT_FIELDS.map((field, index) => (
+              <AdminInputField
+                autoFocus={index === 0}
+                defaultValue={policy.dailyMinutesByWeekday[field.key]}
+                key={field.key}
+                label={field.label}
+                min="0"
+                name={`dailyMinutes.${field.key}`}
+                required
+                type="number"
+              />
+            ))}
+          </div>
 
-          <div className="col-span-2 flex justify-end gap-3 pt-2 md:col-span-3">
+          <div className="flex justify-end gap-3 pt-2">
             <Button color="paper" onClick={onClose} type="button">
               Cancel
             </Button>
@@ -1850,8 +1837,17 @@ function readNumber(formData: FormData, key: string) {
   return Number(formData.get(key) ?? 0);
 }
 
-function getScreenTimeExtensionTicketName(target: "youtube" | "geometry_dash") {
-  return `More ${screenTargetLabel(target)} Time`;
+function readDailyMinutesByWeekday(
+  formData: FormData,
+  policy: ParentScreenTimePolicy,
+): DailyMinutesByWeekday {
+  return WEEKDAY_LIMIT_FIELDS.reduce((limits, field) => {
+    const value = readNumber(formData, `dailyMinutes.${field.key}`);
+    limits[field.key] = Number.isFinite(value)
+      ? Math.max(0, Math.floor(value))
+      : policy.dailyMinutesByWeekday[field.key];
+    return limits;
+  }, {} as DailyMinutesByWeekday);
 }
 
 function getItemEditorTitle(

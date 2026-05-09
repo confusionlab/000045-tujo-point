@@ -10,6 +10,7 @@ public final class ScreenTimeCoordinator {
     private let meowPlayer: MeowPlayer
     private let screenTimeClient: ScreenTimeAPIClient
     private let statusBarController: StatusBarController
+    private let colorFilterController: ColorFilterControlling
 
     private var timer: Timer?
     private var wasGameRunning: Bool = false
@@ -34,6 +35,7 @@ public final class ScreenTimeCoordinator {
         self.meowPlayer = MeowPlayer()
         self.screenTimeClient = ScreenTimeAPIClient(target: "geometry_dash", displayName: "Geometry Dash")
         self.statusBarController = StatusBarController()
+        self.colorFilterController = SystemColorFilterController()
     }
 
     init(
@@ -43,6 +45,7 @@ public final class ScreenTimeCoordinator {
         overlayController: OverlayController = OverlayController(),
         meowPlayer: MeowPlayer = MeowPlayer(),
         statusBarController: StatusBarController = StatusBarController(),
+        colorFilterController: ColorFilterControlling = SystemColorFilterController(),
         screenTimeClient: ScreenTimeAPIClient = ScreenTimeAPIClient(
             target: "geometry_dash",
             displayName: "Geometry Dash"
@@ -54,6 +57,7 @@ public final class ScreenTimeCoordinator {
         self.overlayController = overlayController
         self.meowPlayer = meowPlayer
         self.statusBarController = statusBarController
+        self.colorFilterController = colorFilterController
         self.screenTimeClient = screenTimeClient
     }
 
@@ -87,6 +91,7 @@ public final class ScreenTimeCoordinator {
         timer?.invalidate()
         timer = nil
         overlayController.hide()
+        colorFilterController.restoreOriginalState()
         Task {
             await screenTimeClient.syncPendingUsage()
         }
@@ -116,6 +121,7 @@ public final class ScreenTimeCoordinator {
         let gameFrontmost = gameExists && detector.isGameFrontmost()
         guard screenTimeState.isActive else {
             resetScreenTimeEnforcement()
+            updateColorFilter(gameExists: gameExists, gameFrontmost: gameFrontmost)
             await updateStatusSnapshot(
                 gameExists: gameExists,
                 gameFrontmost: gameFrontmost,
@@ -141,11 +147,21 @@ public final class ScreenTimeCoordinator {
             currentGamePIDs: gamePIDs,
             currentState: screenTimeState
         )
+        updateColorFilter(gameExists: gameExists, gameFrontmost: gameFrontmost)
         let finalState = await screenTimeClient.currentState()
         await updateStatusSnapshot(
             gameExists: gameExists,
             gameFrontmost: gameFrontmost,
             currentState: finalState
+        )
+    }
+
+    private func updateColorFilter(gameExists: Bool, gameFrontmost: Bool) {
+        colorFilterController.setManagedGrayscaleActive(
+            gameExists &&
+            gameFrontmost &&
+            !breakEnforcer.isBreakActive &&
+            !isDailyLimitActive
         )
     }
 
@@ -180,7 +196,7 @@ public final class ScreenTimeCoordinator {
                         on: screens,
                         title: "look out the window",
                         subtitle: breakSubtitle(for: currentState),
-                        detailText: pointBalanceText(for: currentState)
+                        detailText: nil
                     )
                 }
             } else {
@@ -272,9 +288,7 @@ public final class ScreenTimeCoordinator {
             on: screens,
             title: "\(state.displayName) time is used up",
             subtitle: dailyLimitSubtitle(for: state),
-            detailText: pointBalanceText(for: state),
-            buttonTitle: purchaseButtonTitle(for: state),
-            action: purchaseButtonAction(forBreak: false)
+            detailText: nil
         )
         NSApp.activate(ignoringOtherApps: true)
     }
@@ -309,46 +323,12 @@ public final class ScreenTimeCoordinator {
         lastLoggedMinute = -1
     }
 
-    private func purchaseButtonTitle(for state: ScreenTimeState) -> String? {
-        guard let ticket = state.purchaseTicket, ticket.isAvailable else {
-            return nil
-        }
-        return "+\(ticket.grantedMinutes)m for \(ticket.costPoints) Screen"
-    }
-
     private func breakSubtitle(for state: ScreenTimeState) -> String {
         "Break time. \(max(0, state.remainingSeconds / 60)) minutes left today."
     }
 
     private func dailyLimitSubtitle(for state: ScreenTimeState) -> String {
-        guard state.purchaseTicket?.isAvailable == true else {
-            return "Daily limit reached. Wait for the next daily reset."
-        }
-
-        return "Daily limit reached. Buy more time to keep playing."
-    }
-
-    private func pointBalanceText(for state: ScreenTimeState) -> String? {
-        guard let ticket = state.purchaseTicket else {
-            return nil
-        }
-
-        return "Balance: \(ticket.pointBalance) \(ticket.pointTypeName) point\(ticket.pointBalance == 1 ? "" : "s")"
-    }
-
-    private func purchaseButtonAction(forBreak: Bool) -> (@MainActor () async -> String)? {
-        {
-            do {
-                let updated = try await self.screenTimeClient.purchaseExtension()
-                if !forBreak && updated.remainingSeconds > 0 {
-                    self.resumeLimitedProcesses()
-                    self.overlayController.hide()
-                }
-                return "Added time. Remaining today: \(max(0, updated.remainingSeconds / 60))m."
-            } catch {
-                return "Couldn't buy more time right now."
-            }
-        }
+        "Daily limit reached. Wait for the next daily reset."
     }
 
     private func logActivePlaytimeMilestoneIfNeeded() {

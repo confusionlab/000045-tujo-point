@@ -1,6 +1,10 @@
 import { query, type QueryCtx } from "./_generated/server";
 import { DEFAULT_TIMEZONE, type ScreenTarget } from "./constants";
 import { getLocalDateKey, getRecentLocalDateKeys } from "./lib/date";
+import {
+  getDailyLimitMinutes,
+  normalizeDailyMinutesByWeekday,
+} from "./lib/screenTimeServer";
 import { buildBalanceMap, sortByOrder } from "./lib/state";
 
 async function getLastUsageReportedAt(
@@ -103,13 +107,16 @@ export const child = query({
           (item) =>
             item.target === policy.target && item.localDate === localDate,
         );
+        const baseDailyMinutes = getDailyLimitMinutes(policy, localDate);
         const allowedSeconds =
-          policy.baseDailyMinutes * 60 +
+          baseDailyMinutes * 60 +
           (dailyState?.extraGrantedMinutes ?? 0) * 60;
         const usedSeconds = dailyState?.activeUsedSeconds ?? 0;
 
         return {
           ...policy,
+          baseDailyMinutes,
+          dailyMinutesByWeekday: normalizeDailyMinutesByWeekday(policy),
           localDate,
           activeUsedSeconds: usedSeconds,
           extraGrantedMinutes: dailyState?.extraGrantedMinutes ?? 0,
@@ -245,9 +252,12 @@ export const parent = query({
               grant.target === policy.target && grant.localDate === localDate,
           )
           .reduce((total, grant) => total + grant.grantedMinutes, 0);
+        const baseDailyMinutes = getDailyLimitMinutes(policy, localDate);
 
         return {
           ...policy,
+          baseDailyMinutes,
+          dailyMinutesByWeekday: normalizeDailyMinutesByWeekday(policy),
           localDate,
           activeUsedSeconds: dailyState?.activeUsedSeconds ?? 0,
           extraGrantedMinutes: dailyState?.extraGrantedMinutes ?? 0,
@@ -261,7 +271,7 @@ export const parent = query({
           extensionTicket: extensionTicketByTarget.get(policy.target) ?? null,
           remainingSeconds: Math.max(
             0,
-            policy.baseDailyMinutes * 60 +
+            baseDailyMinutes * 60 +
               (dailyState?.extraGrantedMinutes ?? 0) * 60 -
               (dailyState?.activeUsedSeconds ?? 0),
           ),

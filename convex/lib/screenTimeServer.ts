@@ -1,9 +1,14 @@
 import type { Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
-import { DEFAULT_TIMEZONE, type ScreenTarget } from "../constants";
+import { DEFAULT_TIMEZONE, weekdayKeys, type ScreenTarget, type WeekdayKey } from "../constants";
 import { getLocalDateKey } from "./date";
 
 type ScreenTimeReadCtx = QueryCtx | MutationCtx;
+type DailyMinutesByWeekday = Record<WeekdayKey, number>;
+type ScreenTimePolicyLimitFields = {
+  baseDailyMinutes: number;
+  dailyMinutesByWeekday?: DailyMinutesByWeekday;
+};
 
 async function getPointBalance(
   ctx: ScreenTimeReadCtx,
@@ -74,6 +79,51 @@ export async function getDailyState(
     .first();
 }
 
+export function normalizeDailyMinutesByWeekday(
+  policy: ScreenTimePolicyLimitFields,
+): DailyMinutesByWeekday {
+  const fallback = Math.max(0, Math.floor(policy.baseDailyMinutes));
+
+  return weekdayKeys.reduce((limits, weekday) => {
+    limits[weekday] = Math.max(
+      0,
+      Math.floor(policy.dailyMinutesByWeekday?.[weekday] ?? fallback),
+    );
+    return limits;
+  }, {} as DailyMinutesByWeekday);
+}
+
+export function getWeekdayKeyForLocalDate(localDate: string): WeekdayKey {
+  const [year = "0", month = "1", day = "1"] = localDate.split("-");
+  const date = new Date(Date.UTC(Number(year), Number(month) - 1, Number(day)));
+  const weekdayIndex = date.getUTCDay();
+
+  switch (weekdayIndex) {
+    case 0:
+      return "sunday";
+    case 1:
+      return "monday";
+    case 2:
+      return "tuesday";
+    case 3:
+      return "wednesday";
+    case 4:
+      return "thursday";
+    case 5:
+      return "friday";
+    case 6:
+    default:
+      return "saturday";
+  }
+}
+
+export function getDailyLimitMinutes(
+  policy: ScreenTimePolicyLimitFields,
+  localDate: string,
+) {
+  return normalizeDailyMinutesByWeekday(policy)[getWeekdayKeyForLocalDate(localDate)];
+}
+
 export async function createOrPatchDailyState(
   ctx: MutationCtx,
   target: ScreenTarget,
@@ -117,8 +167,10 @@ export async function buildAdapterState(ctx: ScreenTimeReadCtx, target: ScreenTa
         ticket.screenTarget === target,
     ) ?? null;
 
+  const dailyMinutesByWeekday = normalizeDailyMinutesByWeekday(policy);
+  const baseDailyMinutes = dailyMinutesByWeekday[getWeekdayKeyForLocalDate(localDate)];
   const allowedSeconds =
-    policy.baseDailyMinutes * 60 + (dailyState?.extraGrantedMinutes ?? 0) * 60;
+    baseDailyMinutes * 60 + (dailyState?.extraGrantedMinutes ?? 0) * 60;
   const activeUsedSeconds = dailyState?.activeUsedSeconds ?? 0;
   const remainingSeconds = Math.max(0, allowedSeconds - activeUsedSeconds);
   const purchaseTicket =
@@ -134,7 +186,8 @@ export async function buildAdapterState(ctx: ScreenTimeReadCtx, target: ScreenTa
     isActive: policy.isActive,
     breakIntervalMinutes: policy.breakIntervalMinutes,
     breakDurationMinutes: policy.breakDurationMinutes,
-    baseDailyMinutes: policy.baseDailyMinutes,
+    baseDailyMinutes,
+    dailyMinutesByWeekday,
     activeUsedSeconds,
     extraGrantedMinutes: dailyState?.extraGrantedMinutes ?? 0,
     remainingSeconds,
@@ -193,8 +246,9 @@ export async function purchaseExtension(
   }
   const localDate = getLocalDateKey(Date.now(), policy.timezone || DEFAULT_TIMEZONE);
   const dailyState = await getDailyState(ctx, target, localDate);
+  const baseDailyMinutes = getDailyLimitMinutes(policy, localDate);
   const allowedSeconds =
-    policy.baseDailyMinutes * 60 + (dailyState?.extraGrantedMinutes ?? 0) * 60;
+    baseDailyMinutes * 60 + (dailyState?.extraGrantedMinutes ?? 0) * 60;
   const activeUsedSeconds = dailyState?.activeUsedSeconds ?? 0;
   const remainingSeconds = Math.max(0, allowedSeconds - activeUsedSeconds);
   if (remainingSeconds > 0) {

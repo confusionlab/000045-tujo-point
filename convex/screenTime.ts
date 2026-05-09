@@ -1,6 +1,10 @@
 import { v } from "convex/values";
 import { internalMutation, internalQuery, mutation } from "./_generated/server";
-import { DEFAULT_TIMEZONE, screenTargetValidator } from "./constants";
+import {
+  DEFAULT_TIMEZONE,
+  dailyMinutesByWeekdayValidator,
+  screenTargetValidator,
+} from "./constants";
 import { getLocalDateKey } from "./lib/date";
 import {
   buildAdapterState,
@@ -17,14 +21,15 @@ export const updatePolicy = mutation({
   args: {
     id: v.id("screenTimePolicies"),
     displayName: v.string(),
-    baseDailyMinutes: v.number(),
+    dailyMinutesByWeekday: dailyMinutesByWeekdayValidator,
     timezone: v.string(),
     isActive: v.boolean(),
   },
   handler: async (ctx, args) => {
     await ctx.db.patch(args.id, {
       displayName: args.displayName,
-      baseDailyMinutes: args.baseDailyMinutes,
+      baseDailyMinutes: args.dailyMinutesByWeekday.monday,
+      dailyMinutesByWeekday: args.dailyMinutesByWeekday,
       timezone: args.timezone,
       isActive: args.isActive,
       breakIntervalMinutes: 18,

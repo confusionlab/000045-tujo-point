@@ -3,6 +3,17 @@ import { v } from "convex/values";
 export const screenTargets = ["youtube", "geometry_dash"] as const;
 export type ScreenTarget = (typeof screenTargets)[number];
 
+export const weekdayKeys = [
+  "monday",
+  "tuesday",
+  "wednesday",
+  "thursday",
+  "friday",
+  "saturday",
+  "sunday",
+] as const;
+export type WeekdayKey = (typeof weekdayKeys)[number];
+
 export const tintColors = [
   "#e07a5f",
   "#3d405b",
@@ -24,6 +35,16 @@ export const screenTargetValidator = v.union(
   v.literal("youtube"),
   v.literal("geometry_dash"),
 );
+
+export const dailyMinutesByWeekdayValidator = v.object({
+  monday: v.number(),
+  tuesday: v.number(),
+  wednesday: v.number(),
+  thursday: v.number(),
+  friday: v.number(),
+  saturday: v.number(),
+  sunday: v.number(),
+});
 
 export const themeKeyValidator = v.union(
   v.literal("amber"),

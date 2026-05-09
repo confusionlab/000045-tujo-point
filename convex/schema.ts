@@ -2,6 +2,7 @@ import { defineSchema, defineTable } from "convex/server";
 import { v } from "convex/values";
 import {
   pointEventKindValidator,
+  dailyMinutesByWeekdayValidator,
   requestStatusValidator,
   screenTargetValidator,
   sourceTypeValidator,
@@ -76,6 +77,7 @@ export default defineSchema({
     target: screenTargetValidator,
     displayName: v.string(),
     baseDailyMinutes: v.number(),
+    dailyMinutesByWeekday: v.optional(dailyMinutesByWeekdayValidator),
     breakIntervalMinutes: v.number(),
     breakDurationMinutes: v.number(),
     timezone: v.string(),
