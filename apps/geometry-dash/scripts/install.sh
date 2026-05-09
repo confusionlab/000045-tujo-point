@@ -26,6 +26,20 @@ echo "Installing binary to $INSTALLED_BIN"
 cp "$ROOT_DIR/.build/release/tutu-screentime" "$INSTALLED_BIN"
 chmod +x "$INSTALLED_BIN"
 
+SIGNING_IDENTITY="${TUJO_CODESIGN_IDENTITY:-}"
+if [ -z "$SIGNING_IDENTITY" ]; then
+  SIGNING_IDENTITY="$(security find-identity -v -p codesigning 2>/dev/null \
+    | sed -n 's/.*"\(Apple Development:.*\)"/\1/p' \
+    | head -n 1)"
+fi
+
+if [ -n "$SIGNING_IDENTITY" ]; then
+  echo "Signing binary with $SIGNING_IDENTITY"
+  codesign --force --sign "$SIGNING_IDENTITY" --timestamp=none "$INSTALLED_BIN"
+else
+  echo "No Apple Development signing identity found; leaving binary ad-hoc signed."
+fi
+
 echo "Installing resources to $INSTALLED_RESOURCE_BUNDLE"
 rm -rf "$INSTALLED_RESOURCE_BUNDLE"
 cp -R "$BUILT_RESOURCE_BUNDLE" "$INSTALLED_RESOURCE_BUNDLE"

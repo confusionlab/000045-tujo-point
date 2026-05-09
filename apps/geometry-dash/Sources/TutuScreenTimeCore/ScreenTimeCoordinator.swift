@@ -11,6 +11,7 @@ public final class ScreenTimeCoordinator {
     private let screenTimeClient: ScreenTimeAPIClient
     private let statusBarController: StatusBarController
     private let colorFilterController: ColorFilterControlling
+    private let grayscaleMirrorController: GrayscaleMirrorController
 
     private var timer: Timer?
     private var wasGameRunning: Bool = false
@@ -36,6 +37,7 @@ public final class ScreenTimeCoordinator {
         self.screenTimeClient = ScreenTimeAPIClient(target: "geometry_dash", displayName: "Geometry Dash")
         self.statusBarController = StatusBarController()
         self.colorFilterController = SystemColorFilterController()
+        self.grayscaleMirrorController = GrayscaleMirrorController()
     }
 
     init(
@@ -46,6 +48,7 @@ public final class ScreenTimeCoordinator {
         meowPlayer: MeowPlayer = MeowPlayer(),
         statusBarController: StatusBarController = StatusBarController(),
         colorFilterController: ColorFilterControlling = SystemColorFilterController(),
+        grayscaleMirrorController: GrayscaleMirrorController = GrayscaleMirrorController(),
         screenTimeClient: ScreenTimeAPIClient = ScreenTimeAPIClient(
             target: "geometry_dash",
             displayName: "Geometry Dash"
@@ -58,6 +61,7 @@ public final class ScreenTimeCoordinator {
         self.meowPlayer = meowPlayer
         self.statusBarController = statusBarController
         self.colorFilterController = colorFilterController
+        self.grayscaleMirrorController = grayscaleMirrorController
         self.screenTimeClient = screenTimeClient
     }
 
@@ -91,6 +95,7 @@ public final class ScreenTimeCoordinator {
         timer?.invalidate()
         timer = nil
         overlayController.hide()
+        grayscaleMirrorController.hide()
         colorFilterController.restoreOriginalState()
         Task {
             await screenTimeClient.syncPendingUsage()
@@ -121,7 +126,11 @@ public final class ScreenTimeCoordinator {
         let gameFrontmost = gameExists && detector.isGameFrontmost()
         guard screenTimeState.isActive else {
             resetScreenTimeEnforcement()
-            updateColorFilter(gameExists: gameExists, gameFrontmost: gameFrontmost)
+            await updateGrayscaleEffect(
+                gameExists: gameExists,
+                gameFrontmost: gameFrontmost,
+                gamePIDs: gamePIDs
+            )
             await updateStatusSnapshot(
                 gameExists: gameExists,
                 gameFrontmost: gameFrontmost,
@@ -147,7 +156,11 @@ public final class ScreenTimeCoordinator {
             currentGamePIDs: gamePIDs,
             currentState: screenTimeState
         )
-        updateColorFilter(gameExists: gameExists, gameFrontmost: gameFrontmost)
+        await updateGrayscaleEffect(
+            gameExists: gameExists,
+            gameFrontmost: gameFrontmost,
+            gamePIDs: gamePIDs
+        )
         let finalState = await screenTimeClient.currentState()
         await updateStatusSnapshot(
             gameExists: gameExists,
@@ -156,13 +169,28 @@ public final class ScreenTimeCoordinator {
         )
     }
 
-    private func updateColorFilter(gameExists: Bool, gameFrontmost: Bool) {
-        colorFilterController.setManagedGrayscaleActive(
+    private func updateGrayscaleEffect(
+        gameExists: Bool,
+        gameFrontmost: Bool,
+        gamePIDs: Set<pid_t>
+    ) async {
+        let shouldShow =
             gameExists &&
             gameFrontmost &&
             !breakEnforcer.isBreakActive &&
             !isDailyLimitActive
-        )
+
+        guard shouldShow else {
+            grayscaleMirrorController.hide()
+            colorFilterController.restoreOriginalState()
+            return
+        }
+
+        var screens = detector.gameScreens(for: gamePIDs)
+        if screens.isEmpty {
+            screens = NSScreen.screens
+        }
+        await grayscaleMirrorController.show(on: screens, gamePIDs: gamePIDs)
     }
 
     private func apply(
@@ -320,6 +348,7 @@ public final class ScreenTimeCoordinator {
 
         breakEnforcer.reset()
         overlayController.hide()
+        grayscaleMirrorController.hide()
         lastLoggedMinute = -1
     }
 
