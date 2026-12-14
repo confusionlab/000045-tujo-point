@@ -5,13 +5,13 @@ Minimal macOS background utility to enforce Steam-game breaks outside of Apple's
 ## Behavior
 
 - Tracks active play time only while a Steam game is the frontmost app.
-- Turns on the macOS grayscale display filter while Geometry Dash is frontmost, then restores the previous display color state when focus leaves the game.
-- At 18 minutes, sends `SIGSTOP` to the detected Steam game process.
+- At 18 minutes, blocks game interaction with a full-screen break overlay while leaving game networking and uploads running.
 - Shows a black full-screen overlay only on the detected Geometry Dash display/Space with text: `look out the window`.
 - Enforces the daily remaining time reported by Convex without local point purchase controls.
 - No timer, progress bar, or skip controls.
 - Ends break after 2 minutes, or immediately if the game quits.
 - Resets play timer after each break end.
+- Break enforcement runs independently of backend requests, including while offline.
 
 ## Install
 
@@ -33,4 +33,4 @@ This builds and installs:
 ## Notes
 
 - The app targets macOS 15+.
-- You may need to grant permissions in System Settings (if macOS prompts) for consistent frontmost-window detection, overlay behavior, and display color filter changes.
+- You may need to grant permissions in System Settings (if macOS prompts) for consistent frontmost-window detection, overlay behavior.

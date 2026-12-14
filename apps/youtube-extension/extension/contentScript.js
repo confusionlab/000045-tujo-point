@@ -218,10 +218,23 @@
     return MEOW_SOUND_URLS[nextIndex];
   }
 
-  function playRandomMeow() {
+  async function playRandomMeow() {
     const meowUrl = pickRandomMeowUrl();
     if (!meowUrl) {
       return;
+    }
+
+    // Content-script Audio is subject to the site's autoplay and CSP policies.
+    // Play notifications in an extension-owned document instead.
+    if (typeof globalThis.chrome?.runtime?.sendMessage === "function") {
+      try {
+        const result = await chrome.runtime.sendMessage({
+          target: "tujo-audio-worker", type: "play-meow", index: state.lastMeowIndex + 1
+        });
+        if (result?.ok) return;
+      } catch (error) {
+        console.debug("TuJo audio service unavailable; trying page audio", error);
+      }
     }
 
     try {
@@ -504,6 +517,7 @@
   }
 
   function detachFromVideo() {
+    document.getElementById("tujo-resume-playback")?.remove();
     if (!state.video) {
       return;
     }
@@ -516,7 +530,7 @@
 
     state.video = null;
     state.playingSince = null;
-    state.wasPlayingBeforeBreak = false;
+    if (!state.overlayActive) state.wasPlayingBeforeBreak = false;
   }
 
   function ensurePlaybackTicker() {
@@ -813,6 +827,7 @@
       }
       return;
     }
+    document.getElementById("tujo-resume-playback")?.remove();
     state.playingSince = performance.now();
     ensurePlaybackTicker();
     resetInactivityTimer();
@@ -1798,6 +1813,37 @@
     return Math.max(0, state.breakDeadline - Date.now());
   }
 
+  function resumeVideoPlayback(video) {
+    if (!video || state.overlayActive || state.limitOverlayActive) return;
+    const promptId = "tujo-resume-playback";
+    const attempt = () => Promise.resolve(video.play());
+    const clearPrompt = () => document.getElementById(promptId)?.remove();
+    attempt().then(clearPrompt).catch(() => {
+      state.playingSince = null;
+      if (state.video !== video || state.overlayActive || state.limitOverlayActive ||
+          document.getElementById(promptId)) return;
+      // Chrome can require a fresh user gesture after a long break. Do not
+      // silently leave the player paused or change the user's mute/volume.
+      const button = document.createElement("button");
+      button.id = promptId;
+      button.type = "button";
+      button.textContent = "Click to resume YouTube";
+      Object.assign(button.style, {
+        position: "fixed", bottom: "24px", left: "50%", transform: "translateX(-50%)",
+        zIndex: "2147483647", padding: "14px 22px", borderRadius: "24px",
+        background: "#fffaf1", color: "#33230e", border: LIGHT_UI_THEME.panelBorder,
+        cursor: "pointer", font: "600 16px system-ui"
+      });
+      button.addEventListener("click", () => {
+        if (state.overlayActive || state.limitOverlayActive) return;
+        attempt().then(clearPrompt).catch(() => {
+          button.textContent = "Press play on the YouTube player";
+        });
+      });
+      document.documentElement.appendChild(button);
+    });
+  }
+
   function finishBreak(options = {}) {
     const { resumePlayback = true } = options;
     const overlay = document.getElementById(OVERLAY_ID);
@@ -1824,7 +1870,7 @@
     state.wasPlayingBeforeBreak = false;
 
     if (shouldResume) {
-      video.play().catch(() => {});
+      resumeVideoPlayback(video);
     }
 
     if (state.video) {
@@ -1842,7 +1888,7 @@
     const shouldResume = resumePlayback && state.wasPlayingBeforeLimit && state.video && !state.overlayActive;
     state.wasPlayingBeforeLimit = false;
     if (shouldResume) {
-      state.video.play().catch(() => {});
+      resumeVideoPlayback(state.video);
       state.playingSince = performance.now();
       resetInactivityTimer();
     }
@@ -1877,7 +1923,7 @@
     state.wasPlayingBeforeLimit = false;
 
     if (shouldResume) {
-      video.play().catch(() => {});
+      resumeVideoPlayback(video);
     }
 
     if (video) {

@@ -10,7 +10,6 @@ public final class ScreenTimeCoordinator {
     private let meowPlayer: MeowPlayer
     private let screenTimeClient: ScreenTimeAPIClient
     private let statusBarController: StatusBarController
-    private let colorFilterController: ColorFilterControlling
 
     private var timer: Timer?
     private var wasGameRunning: Bool = false
@@ -18,6 +17,8 @@ public final class ScreenTimeCoordinator {
     private var limitedPIDs: Set<pid_t> = []
     private var isDailyLimitActive: Bool = false
     private var lastRemoteRefresh: Date = .distantPast
+    private var remoteRefreshTask: Task<Void, Never>?
+    private var tickInProgress = false
 
     nonisolated static func shouldPresentGameOverlay(hasResolvedGameScreen: Bool) -> Bool {
         hasResolvedGameScreen
@@ -35,7 +36,6 @@ public final class ScreenTimeCoordinator {
         self.meowPlayer = MeowPlayer()
         self.screenTimeClient = ScreenTimeAPIClient(target: "geometry_dash", displayName: "Geometry Dash")
         self.statusBarController = StatusBarController()
-        self.colorFilterController = SystemColorFilterController()
     }
 
     init(
@@ -45,7 +45,6 @@ public final class ScreenTimeCoordinator {
         overlayController: OverlayController = OverlayController(),
         meowPlayer: MeowPlayer = MeowPlayer(),
         statusBarController: StatusBarController = StatusBarController(),
-        colorFilterController: ColorFilterControlling = SystemColorFilterController(),
         screenTimeClient: ScreenTimeAPIClient = ScreenTimeAPIClient(
             target: "geometry_dash",
             displayName: "Geometry Dash"
@@ -57,7 +56,6 @@ public final class ScreenTimeCoordinator {
         self.overlayController = overlayController
         self.meowPlayer = meowPlayer
         self.statusBarController = statusBarController
-        self.colorFilterController = colorFilterController
         self.screenTimeClient = screenTimeClient
     }
 
@@ -90,8 +88,9 @@ public final class ScreenTimeCoordinator {
     public func stop() {
         timer?.invalidate()
         timer = nil
-        overlayController.hide()
-        colorFilterController.restoreOriginalState()
+        remoteRefreshTask?.cancel()
+        remoteRefreshTask = nil
+        resetScreenTimeEnforcement()
         Task {
             await screenTimeClient.syncPendingUsage()
         }
@@ -99,6 +98,9 @@ public final class ScreenTimeCoordinator {
     }
 
     private func handleTick() async {
+        guard !tickInProgress else { return }
+        tickInProgress = true
+        defer { tickInProgress = false }
         let gameProcesses = detector.currentGameProcesses()
         let gamePIDs = Set(gameProcesses.map(\.pid))
         let gameExists = !gamePIDs.isEmpty
@@ -112,20 +114,20 @@ public final class ScreenTimeCoordinator {
         }
         wasGameRunning = gameExists
 
-        if shouldRefreshRemoteState() {
-            _ = await screenTimeClient.refreshIfNeeded(force: true)
+        // Enforcement must keep ticking even when the backend is offline.
+        if shouldRefreshRemoteState() && remoteRefreshTask == nil {
             lastRemoteRefresh = Date()
+            remoteRefreshTask = Task { [weak self] in
+                guard let self else { return }
+                _ = await screenTimeClient.refreshIfNeeded(force: true)
+                remoteRefreshTask = nil
+            }
         }
 
         let screenTimeState = await screenTimeClient.currentState()
         let gameFrontmost = gameExists && detector.isGameFrontmost()
         guard screenTimeState.isActive else {
             resetScreenTimeEnforcement()
-            await updateGrayscaleEffect(
-                gameExists: gameExists,
-                gameFrontmost: gameFrontmost,
-                gamePIDs: gamePIDs
-            )
             await updateStatusSnapshot(
                 gameExists: gameExists,
                 gameFrontmost: gameFrontmost,
@@ -134,12 +136,12 @@ public final class ScreenTimeCoordinator {
             return
         }
 
-        let pausedAlive = processController.anyAlive(in: breakEnforcer.pausedPIDs)
+        let gameAlive = processController.anyAlive(in: breakEnforcer.gamePIDs)
 
         let decision = breakEnforcer.tick(
             gameExists: gameExists,
             gameFrontmost: gameFrontmost,
-            pausedPIDsAlive: pausedAlive
+            gamePIDsAlive: gameAlive
         )
 
         logActivePlaytimeMilestoneIfNeeded()
@@ -151,36 +153,12 @@ public final class ScreenTimeCoordinator {
             currentGamePIDs: gamePIDs,
             currentState: screenTimeState
         )
-        await updateGrayscaleEffect(
-            gameExists: gameExists,
-            gameFrontmost: gameFrontmost,
-            gamePIDs: gamePIDs
-        )
         let finalState = await screenTimeClient.currentState()
         await updateStatusSnapshot(
             gameExists: gameExists,
             gameFrontmost: gameFrontmost,
             currentState: finalState
         )
-    }
-
-    private func updateGrayscaleEffect(
-        gameExists: Bool,
-        gameFrontmost: Bool,
-        gamePIDs: Set<pid_t>
-    ) async {
-        let shouldShow =
-            gameExists &&
-            gameFrontmost &&
-            !breakEnforcer.isBreakActive &&
-            !isDailyLimitActive
-
-        guard shouldShow else {
-            colorFilterController.restoreOriginalState()
-            return
-        }
-
-        colorFilterController.setManagedGrayscaleActive(true)
     }
 
     private func apply(
@@ -197,8 +175,9 @@ public final class ScreenTimeCoordinator {
             Logger.log("playtime_reset", fields: ["reason": "game_not_running"])
 
         case .startBreak:
-            let pausedPIDs = processController.stopProcesses(currentGamePIDs)
-            breakEnforcer.beginBreak(pausedPIDs: pausedPIDs.isEmpty ? currentGamePIDs : pausedPIDs)
+            // Block interaction with the overlay, not SIGSTOP. Suspending every
+            // game thread interrupts uploads and can leave its network client stuck.
+            breakEnforcer.beginBreak(gamePIDs: currentGamePIDs)
 
             let screens = detector.gameScreens(for: currentGamePIDs)
             let shouldPresentOverlay = Self.shouldPresentGameOverlay(
@@ -224,7 +203,7 @@ public final class ScreenTimeCoordinator {
                 ])
             }
             Logger.log("break_started", fields: [
-                "paused_pids": pidList(breakEnforcer.pausedPIDs),
+                "game_pids": pidList(breakEnforcer.gamePIDs),
                 "screen_count": String(screens.count),
                 "overlay": shouldPresentOverlay ? "shown" : "suppressed"
             ])
@@ -233,10 +212,11 @@ public final class ScreenTimeCoordinator {
             overlayController.hide()
             meowPlayer.playRandomMeow()
 
-            let resumablePIDs = processController.alivePIDs(in: breakEnforcer.pausedPIDs)
-            if !resumablePIDs.isEmpty {
-                let resumed = processController.resumeProcesses(resumablePIDs)
-                Logger.log("processes_resumed", fields: ["pids": pidList(resumed)])
+            // Only return focus when the break overlay still owns it. Do not
+            // interrupt another app the user switched to during the break.
+            if NSWorkspace.shared.frontmostApplication?.processIdentifier == ProcessInfo.processInfo.processIdentifier,
+               let pid = processController.alivePIDs(in: breakEnforcer.gamePIDs).sorted().first {
+                NSRunningApplication(processIdentifier: pid)?.activate(options: [])
             }
 
             breakEnforcer.completeBreak()
@@ -254,7 +234,7 @@ public final class ScreenTimeCoordinator {
     ) async {
         if isDailyLimitActive {
             if currentState.remainingSeconds > 0 {
-                resumeLimitedProcesses()
+                clearDailyLimit()
                 if !breakEnforcer.isBreakActive {
                     overlayController.hide()
                 }
@@ -286,8 +266,7 @@ public final class ScreenTimeCoordinator {
     }
 
     private func activateDailyLimit(currentGamePIDs: Set<pid_t>, state: ScreenTimeState) {
-        let paused = processController.stopProcesses(currentGamePIDs)
-        limitedPIDs = paused.isEmpty ? currentGamePIDs : paused
+        limitedPIDs.formUnion(currentGamePIDs)
         isDailyLimitActive = true
         presentDailyLimitOverlay(for: state)
     }
@@ -302,6 +281,7 @@ public final class ScreenTimeCoordinator {
             return
         }
 
+        guard !overlayController.isShowing else { return }
         overlayController.show(
             on: screens,
             title: "\(state.displayName) time is used up",
@@ -311,11 +291,7 @@ public final class ScreenTimeCoordinator {
         NSApp.activate(ignoringOtherApps: true)
     }
 
-    private func resumeLimitedProcesses() {
-        let resumable = processController.alivePIDs(in: limitedPIDs)
-        if !resumable.isEmpty {
-            _ = processController.resumeProcesses(resumable)
-        }
+    private func clearDailyLimit() {
         limitedPIDs.removeAll()
         isDailyLimitActive = false
     }
@@ -326,19 +302,13 @@ public final class ScreenTimeCoordinator {
 
     private func resetScreenTimeEnforcement() {
         if isDailyLimitActive {
-            resumeLimitedProcesses()
+            clearDailyLimit()
         } else {
             limitedPIDs.removeAll()
         }
 
-        let pausedPIDs = processController.alivePIDs(in: breakEnforcer.pausedPIDs)
-        if !pausedPIDs.isEmpty {
-            _ = processController.resumeProcesses(pausedPIDs)
-        }
-
         breakEnforcer.reset()
         overlayController.hide()
-        colorFilterController.restoreOriginalState()
         lastLoggedMinute = -1
     }
 

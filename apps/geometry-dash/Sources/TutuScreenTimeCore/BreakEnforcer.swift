@@ -19,7 +19,7 @@ final class BreakEnforcer {
     private let accumulator: PlaytimeAccumulator
     private(set) var isBreakActive: Bool = false
     private(set) var breakElapsedSeconds: Int = 0
-    private(set) var pausedPIDs: Set<pid_t> = []
+    private(set) var gamePIDs: Set<pid_t> = []
 
     var activeSeconds: Int {
         accumulator.activeSeconds
@@ -35,7 +35,7 @@ final class BreakEnforcer {
         self.accumulator = accumulator
     }
 
-    func tick(gameExists: Bool, gameFrontmost: Bool, pausedPIDsAlive: Bool) -> BreakDecision {
+    func tick(gameExists: Bool, gameFrontmost: Bool, gamePIDsAlive: Bool) -> BreakDecision {
         if !gameExists {
             if isBreakActive {
                 return .endBreak(.gameExited)
@@ -48,7 +48,7 @@ final class BreakEnforcer {
         }
 
         if isBreakActive {
-            if !pausedPIDsAlive {
+            if !gamePIDsAlive {
                 return .endBreak(.gameExited)
             }
             breakElapsedSeconds += 1
@@ -65,23 +65,23 @@ final class BreakEnforcer {
         return .none
     }
 
-    func beginBreak(pausedPIDs: Set<pid_t>) {
+    func beginBreak(gamePIDs: Set<pid_t>) {
         isBreakActive = true
         breakElapsedSeconds = 0
-        self.pausedPIDs = pausedPIDs
+        self.gamePIDs = gamePIDs
     }
 
     func completeBreak() {
         isBreakActive = false
         breakElapsedSeconds = 0
-        pausedPIDs.removeAll()
+        gamePIDs.removeAll()
         accumulator.reset()
     }
 
     func reset() {
         isBreakActive = false
         breakElapsedSeconds = 0
-        pausedPIDs.removeAll()
+        gamePIDs.removeAll()
         accumulator.reset()
     }
 }

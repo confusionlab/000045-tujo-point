@@ -134,17 +134,28 @@ actor ScreenTimeAPIClient {
     private var networkActivityCount: Int = 0
     private var lastSuccessfulSyncAt: Date?
     private var lastFailedSyncAt: Date?
+    private var refreshInProgress = false
+    private var usageFlushInProgress = false
+    private var lastUsageFlushAttempt: Date = .distantPast
+
+    nonisolated static func makeSessionConfiguration() -> URLSessionConfiguration {
+        let configuration = URLSessionConfiguration.default
+        configuration.timeoutIntervalForRequest = 10
+        configuration.timeoutIntervalForResource = 15
+        configuration.waitsForConnectivity = false
+        return configuration
+    }
 
     init(
         target: String,
         displayName: String,
         configuration: AdapterConfiguration = .shared,
-        session: URLSession = .shared
+        session: URLSession? = nil
     ) {
         self.target = target
         self.displayName = displayName
         self.configuration = configuration
-        self.session = session
+        self.session = session ?? URLSession(configuration: Self.makeSessionConfiguration())
         self.storageKey = "tujo.point.\(target).state"
         self.usageStorageKey = "tujo.point.\(target).usageBuckets"
 
@@ -224,6 +235,11 @@ actor ScreenTimeAPIClient {
             return state
         }
 
+        guard !refreshInProgress else { return state }
+        refreshInProgress = true
+        lastRefreshAt = Date()
+        defer { refreshInProgress = false }
+
         do {
             await flushUsageBuckets(includeCurrentBucket: true)
             let requestURL = siteURL
@@ -231,7 +247,11 @@ actor ScreenTimeAPIClient {
                 .appending(queryItems: [URLQueryItem(name: "target", value: target)])
             beginNetworkActivity()
             defer { endNetworkActivity() }
-            let (data, _) = try await session.data(from: requestURL)
+            let (data, response) = try await session.data(from: requestURL)
+            guard let response = response as? HTTPURLResponse,
+                  (200..<300).contains(response.statusCode) else {
+                throw ScreenTimeClientError.invalidResponse
+            }
             let remoteState = try JSONDecoder().decode(ScreenTimeState.self, from: data)
             state = remoteState.withPurchaseAvailability()
             persistState()
@@ -319,13 +339,22 @@ actor ScreenTimeAPIClient {
         pruneSyncedUsageBuckets(currentBucketKey: bucket.key)
         persistUsageBuckets()
 
-        await flushUsageBuckets(includeCurrentBucket: false)
+        // Recording playtime must never wait for a network response.
+        Task { await flushUsageBuckets(includeCurrentBucket: false) }
     }
 
     private func flushUsageBuckets(includeCurrentBucket: Bool) async {
         guard configuration.siteURL != nil else {
             return
         }
+
+        guard !usageFlushInProgress else { return }
+        if !includeCurrentBucket, Date().timeIntervalSince(lastUsageFlushAttempt) < 12 {
+            return
+        }
+        usageFlushInProgress = true
+        lastUsageFlushAttempt = Date()
+        defer { usageFlushInProgress = false }
 
         let activeBucketKey = buildBucketInfo().key
         let pendingBuckets = usageBuckets
@@ -344,7 +373,9 @@ actor ScreenTimeAPIClient {
                 seconds: bucketState.totalSeconds
             )
             guard flushSucceeded else {
-                continue
+                // Keep the queue intact and retry later, rather than spending
+                // a full request timeout on every queued bucket while offline.
+                break
             }
 
             guard var currentBucket = usageBuckets[bucketKey] else {
